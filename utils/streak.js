@@ -71,6 +71,55 @@ async function activityDays(userId, now = new Date()) {
   return days.sort((a, b) => new Date(a.date) - new Date(b.date))
 }
 
+// Banana stamp card (owner, 2026-11-30): every class taught to at least one
+// student or attended (the same days the streak counts) adds a stamp; every
+// 3 stamps pay 1 banana. Only classes from launch count, so existing history
+// doesn't pay out all at once.
+const STAMPS_FROM = new Date('2026-11-30T00:00:00Z')
+const STAMPS_PER_BANANA = 3
+
+// Pure. { stamps on the current card, bananas earned in all, still to pay }.
+function stampCard(days, paid = 0, from = STAMPS_FROM) {
+  const stamps = (days || []).filter(d => new Date(d.date) >= from).length
+  const earned = Math.floor(stamps / STAMPS_PER_BANANA)
+  return { stamps: stamps % STAMPS_PER_BANANA, per: STAMPS_PER_BANANA, earned, due: Math.max(0, earned - paid) }
+}
+
+// Pays any stamp bananas due. The claim on stamp_bananas (only if it still
+// holds the value we read) makes it once-only, whichever page load runs it
+// first. A banana that fails to land is handed back to the counter, so the
+// next load retries it. Never throws.
+async function payStamps(userId, days, now = new Date()) {
+  try {
+    if (stampCard(days).earned === 0) return { paid: 0, awarded_at: null }
+    const { data: u, error } = await supabase.from('users').select('stamp_bananas, stamp_awarded_at').eq('id', userId).single()
+    if (error || !u) return { paid: 0, awarded_at: null }
+    const card = stampCard(days, u.stamp_bananas)
+    if (!card.due) return { paid: u.stamp_bananas, awarded_at: u.stamp_awarded_at }
+    const { data: claimed } = await supabase.from('users')
+      .update({ stamp_bananas: card.earned, stamp_awarded_at: now.toISOString() })
+      .eq('id', userId).eq('stamp_bananas', u.stamp_bananas).select('id')
+    if (!claimed?.length) return { paid: u.stamp_bananas, awarded_at: u.stamp_awarded_at }
+    const { grantBonus } = require('./referrals')
+    let failed = 0
+    for (let i = 0; i < card.due; i++) if (!(await grantBonus(userId, 'Stamp card: 3 classes'))) failed++
+    if (failed) {
+      await supabase.from('users').update({ stamp_bananas: card.earned - failed }).eq('id', userId)
+      console.error('[STAMPS] banana not applied, will retry', userId, failed)
+    }
+    if (failed < card.due) {
+      const rows = [{ user_id: userId, type: 'credit_added', message: '🍌 3 classes done: a free banana for you!' }]
+      const { error: nErr } = await supabase.from('notifications').insert(rows)
+      if (nErr) console.error('[STAMPS] notification not saved', nErr.message)
+      else require('./push').pushNotifications(rows)
+    }
+    return { paid: card.earned - failed, awarded_at: now.toISOString() }
+  } catch (e) {
+    console.error('[STAMPS]', userId, e.message)
+    return { paid: 0, awarded_at: null }
+  }
+}
+
 // The member's streak and the days behind it. The stored columns are
 // brought up to date when they differ, so the admin list and the data
 // export show the same numbers.
@@ -79,11 +128,13 @@ async function activityDays(userId, now = new Date()) {
 async function loadStreak(userId, stored = null, now = new Date()) {
   const days = await activityDays(userId, now)
   const streak = streakFromDays(days, now)
+  const stamps = await payStamps(userId, days, now)
   if (stored && (stored.current_streak !== streak.current || stored.longest_streak !== streak.longest)) {
     const { error } = await supabase.from('users').update({ current_streak: streak.current, longest_streak: streak.longest }).eq('id', userId)
     if (error) console.error('[STREAK] could not store', userId, error.message)
   }
-  return { ...streak, days }
+  const card = stampCard(days, stamps.paid)
+  return { ...streak, days, stamps: { count: card.stamps, per: card.per, awarded_at: stamps.awarded_at } }
 }
 
-module.exports = { getWeekStart, streakFromDays, activityDays, loadStreak }
+module.exports = { getWeekStart, streakFromDays, activityDays, loadStreak, stampCard, STAMPS_FROM }
