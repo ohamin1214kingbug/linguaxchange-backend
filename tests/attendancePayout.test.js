@@ -42,7 +42,6 @@ jest.mock('@supabase/supabase-js', () => ({
   }),
 }))
 jest.mock('../middleware/auth', () => ({ requireAuth: (req, res, next) => { req.userId = 9; next() } }))
-jest.mock('../utils/streak', () => ({ recordWeeklyActivity: jest.fn() }))
 jest.mock('../utils/lowCreditNudge', () => ({ maybeSendLowCreditNudge: jest.fn(), resetLowCreditNotificationIfToppedUp: jest.fn() }))
 jest.mock('../utils/mailer', () => ({ sendEmail: jest.fn() }))
 
