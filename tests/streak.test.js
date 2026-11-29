@@ -1,10 +1,10 @@
-// getWeekStart/computeStreakUpdate are pure, but the module also creates a Supabase
+// getWeekStart/streakFromDays are pure, but the module also creates a Supabase
 // client at import time — mock it out so this stays a fast, isolated unit test.
 jest.mock('@supabase/supabase-js', () => ({
   createClient: () => ({})
 }))
 
-const { getWeekStart, computeStreakUpdate } = require('../utils/streak')
+const { getWeekStart, streakFromDays } = require('../utils/streak')
 
 describe('getWeekStart', () => {
   test('returns the Monday of the same week for a mid-week date', () => {
@@ -20,49 +20,34 @@ describe('getWeekStart', () => {
   })
 })
 
-describe('computeStreakUpdate', () => {
-  const empty = { current_streak: 0, longest_streak: 0, last_active_week: null }
+const day = date => ({ date, kind: 'taught' })
+// Mondays of four weeks in a row: 2 Nov, 9 Nov, 16 Nov, 23 Nov 2026.
+describe('streakFromDays', () => {
+  const now = new Date('2026-11-25T12:00:00Z') // Wednesday of the week of 23 Nov
 
-  test('first-ever activity starts the streak at 1, not 0', () => {
-    const result = computeStreakUpdate(empty, new Date('2026-07-22T10:00:00Z'))
-    expect(result).toEqual({ current_streak: 1, longest_streak: 1, last_active_week: '2026-07-20' })
+  test('counts weeks in a row up to this week, several days in one week count once', () => {
+    const r = streakFromDays([day('2026-11-03T18:00:00Z'), day('2026-11-10T18:00:00Z'), day('2026-11-12T18:00:00Z'), day('2026-11-17T18:00:00Z'), day('2026-11-24T18:00:00Z')], now)
+    expect(r).toEqual({ current: 4, longest: 4, this_week: true, at_risk: false })
   })
 
-  test('a second class in the same week does not increase the streak', () => {
-    const afterFirst = { current_streak: 1, longest_streak: 1, last_active_week: '2026-07-20' }
-    const result = computeStreakUpdate(afterFirst, new Date('2026-07-24T10:00:00Z')) // same week, Friday
-    expect(result).toEqual({ current_streak: 1, longest_streak: 1, last_active_week: '2026-07-20' })
+  test('still alive in a week with no activity yet, and flagged at risk', () => {
+    const r = streakFromDays([day('2026-11-10T18:00:00Z'), day('2026-11-17T18:00:00Z')], now)
+    expect(r).toEqual({ current: 2, longest: 2, this_week: false, at_risk: true })
   })
 
-  test('activity exactly one week later increments the streak', () => {
-    const afterFirst = { current_streak: 1, longest_streak: 1, last_active_week: '2026-07-20' }
-    const result = computeStreakUpdate(afterFirst, new Date('2026-07-27T10:00:00Z')) // next Monday's week
-    expect(result).toEqual({ current_streak: 2, longest_streak: 2, last_active_week: '2026-07-27' })
+  test('back to 0 once a whole week passed with nothing (the old counter never reset)', () => {
+    const r = streakFromDays([day('2026-08-25T18:00:00Z'), day('2026-09-01T18:00:00Z'), day('2026-11-10T18:00:00Z')], now)
+    expect(r.current).toBe(0)
+    expect(r.longest).toBe(2)
   })
 
-  test('a missed week resets current_streak to 1, not 0', () => {
-    const afterTwo = { current_streak: 2, longest_streak: 2, last_active_week: '2026-07-20' }
-    const result = computeStreakUpdate(afterTwo, new Date('2026-08-10T10:00:00Z')) // 3 weeks later, gap
-    expect(result.current_streak).toBe(1)
-    expect(result.last_active_week).toBe('2026-08-10')
+  test('a gap restarts the count; future days are ignored', () => {
+    const r = streakFromDays([day('2026-11-03T18:00:00Z'), day('2026-11-17T18:00:00Z'), day('2026-11-24T10:00:00Z'), day('2026-11-28T10:00:00Z')], now)
+    expect(r.current).toBe(2)
+    expect(r.longest).toBe(2)
   })
 
-  test('longest_streak never decreases after a reset', () => {
-    const afterFive = { current_streak: 5, longest_streak: 5, last_active_week: '2026-07-20' }
-    const result = computeStreakUpdate(afterFive, new Date('2026-08-10T10:00:00Z')) // gap resets current to 1
-    expect(result.current_streak).toBe(1)
-    expect(result.longest_streak).toBe(5)
-  })
-
-  test('longest_streak updates once current_streak surpasses it', () => {
-    const atRecord = { current_streak: 3, longest_streak: 3, last_active_week: '2026-07-20' }
-    const result = computeStreakUpdate(atRecord, new Date('2026-07-27T10:00:00Z'))
-    expect(result).toEqual({ current_streak: 4, longest_streak: 4, last_active_week: '2026-07-27' })
-  })
-
-  test('crossing a month boundary still counts as consecutive when exactly 7 days apart', () => {
-    const lastWeekOfJuly = { current_streak: 3, longest_streak: 3, last_active_week: '2026-07-27' }
-    const result = computeStreakUpdate(lastWeekOfJuly, new Date('2026-08-03T10:00:00Z')) // next Monday's week
-    expect(result).toEqual({ current_streak: 4, longest_streak: 4, last_active_week: '2026-08-03' })
+  test('nothing at all', () => {
+    expect(streakFromDays([], now)).toEqual({ current: 0, longest: 0, this_week: false, at_risk: false })
   })
 })

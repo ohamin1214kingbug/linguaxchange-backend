@@ -1,5 +1,4 @@
 const { createClient } = require('@supabase/supabase-js')
-const { recordWeeklyActivity } = require('./streak')
 
 const supabase = createClient(
   process.env.SUPABASE_URL,
@@ -10,9 +9,6 @@ const HOUR_MS = 60 * 60 * 1000
 // Long enough after the scheduled end that a class running over is not
 // closed while people are still in the room.
 const GRACE_MS = HOUR_MS
-// A class that ended longer ago than this still gets closed, but is too old
-// to count toward this week's streak (the backlog on the first run).
-const STREAK_WINDOW_MS = 48 * HOUR_MS
 
 // Pure. When the class's last session ended, or null while it still has a
 // session ahead of it (or never had one). Cancelled sessions do not count.
@@ -58,9 +54,6 @@ async function completeFinishedClasses(now = new Date()) {
         .select('id')
       if (updateError || !claimed?.length) continue
       completed++
-      if (now.getTime() - finishedAt(cls, now).getTime() <= STREAK_WINDOW_MS) {
-        await recordWeeklyActivity(cls.teacher_id)
-      }
     }
     return { completed }
   } catch (e) {

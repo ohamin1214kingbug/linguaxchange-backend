@@ -1,4 +1,5 @@
 const express = require('express')
+const { loadStreak } = require('../utils/streak')
 const { cleanInterests } = require('../utils/interests')
 const router = express.Router()
 const { createClient } = require('@supabase/supabase-js')
@@ -99,10 +100,22 @@ router.get('/me', requireAuth, async (req, res) => {
   try {
     const { data, error } = await supabase.from('users').select(USER_FIELDS).eq('id', req.userId).single()
     if (error || !data) return fail(res, 404, 'User not found', error)
-    const badges = await getEarnedBadges(req.userId)
-    res.json({ ...data, badges })
+    const [badges, streak] = await Promise.all([getEarnedBadges(req.userId), loadStreak(req.userId, data).catch(() => null)])
+    res.json({ ...data, ...(streak ? { current_streak: streak.current, longest_streak: streak.longest } : {}), badges })
   } catch (e) {
     res.status(500).json({ error: 'Could not fetch your profile' })
+  }
+})
+
+// GET /api/users/me/streak — the streak and the days behind it, for the
+// streak calendar: { current, longest, this_week, at_risk, days: [{ date,
+// kind: 'taught'|'attended', title, class_id }] }.
+router.get('/me/streak', requireAuth, async (req, res) => {
+  try {
+    const { data } = await supabase.from('users').select('current_streak, longest_streak').eq('id', req.userId).single()
+    res.json(await loadStreak(req.userId, data))
+  } catch (e) {
+    fail(res, 500, 'Could not load your streak', e)
   }
 })
 
@@ -169,8 +182,8 @@ router.get('/:id', publicGetLimiter, async (req, res) => {
     if (error || data?.deleted_at) return res.status(404).json({ error: 'User not found' })
 
     const { deleted_at, ...publicProfile } = data
-    const badges = await getEarnedBadges(req.params.id)
-    res.json({ ...publicProfile, badges })
+    const [badges, streak] = await Promise.all([getEarnedBadges(req.params.id), loadStreak(data.id, data).catch(() => null)])
+    res.json({ ...publicProfile, ...(streak ? { current_streak: streak.current, longest_streak: streak.longest } : {}), badges })
   } catch (e) {
     res.status(500).json({ error: 'Could not fetch user' })
   }

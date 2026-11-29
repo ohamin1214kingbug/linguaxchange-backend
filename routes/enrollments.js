@@ -7,7 +7,6 @@ const { renderEmail } = require('../utils/emailTemplate')
 const { FRONTEND_URL } = require('../utils/frontendUrl')
 const { requireAuth } = require('../middleware/auth')
 const { pickNextUnjoinedSession } = require('../utils/pickSession')
-const { recordWeeklyActivity } = require('../utils/streak')
 const { maybeSendLowCreditNudge } = require('../utils/lowCreditNudge')
 const { blocksSpend, hasEverTaught } = require('../utils/creditSpendGate')
 const { canConfirmAttendance } = require('../utils/attendanceConfirm')
@@ -239,8 +238,6 @@ router.post('/:id/confirm', requireAuth, async (req, res) => {
     // Already confirmed once — the credit below has already been paid out.
     if (!enrollment) return res.json({ success: true, already: true })
 
-    // Student attended a class this week — counts toward their weekly activity streak
-    await recordWeeklyActivity(user_id)
     // An invited member's first class pays them and whoever invited them.
     await rewardReferral(user_id)
 
