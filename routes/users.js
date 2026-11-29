@@ -108,12 +108,13 @@ router.get('/me', requireAuth, async (req, res) => {
 })
 
 // GET /api/users/me/streak — the streak and the days behind it, for the
-// streak calendar: { current, longest, this_week, at_risk, days: [{ date,
-// kind: 'taught'|'attended', title, class_id }] }.
+// streak popup: { current, longest, this_week, at_risk, days: [{ date,
+// kind: 'taught'|'attended', title, class_id }], stamps: { count, per,
+// awarded_at }, teach_language, learn_languages }.
 router.get('/me/streak', requireAuth, async (req, res) => {
   try {
-    const { data } = await supabase.from('users').select('current_streak, longest_streak').eq('id', req.userId).single()
-    res.json(await loadStreak(req.userId, data))
+    const { data } = await supabase.from('users').select('current_streak, longest_streak, teach_language, learn_languages').eq('id', req.userId).single()
+    res.json({ ...(await loadStreak(req.userId, data)), teach_language: data?.teach_language || '', learn_languages: (data?.learn_languages || []).filter(Boolean) })
   } catch (e) {
     fail(res, 500, 'Could not load your streak', e)
   }

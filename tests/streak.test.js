@@ -4,7 +4,7 @@ jest.mock('@supabase/supabase-js', () => ({
   createClient: () => ({})
 }))
 
-const { getWeekStart, streakFromDays } = require('../utils/streak')
+const { getWeekStart, streakFromDays, stampCard } = require('../utils/streak')
 
 describe('getWeekStart', () => {
   test('returns the Monday of the same week for a mid-week date', () => {
@@ -49,5 +49,21 @@ describe('streakFromDays', () => {
 
   test('nothing at all', () => {
     expect(streakFromDays([], now)).toEqual({ current: 0, longest: 0, this_week: false, at_risk: false })
+  })
+})
+
+describe('stampCard', () => {
+  const from = new Date('2026-11-30T00:00:00Z')
+  const after = n => Array.from({ length: n }, (_, i) => day(`2026-12-0${i + 1}T18:00:00Z`))
+
+  test('only classes from launch count; 3 stamps earn a banana', () => {
+    const days = [day('2026-11-24T18:00:00Z'), day('2026-11-27T18:00:00Z'), ...after(2)]
+    expect(stampCard(days, 0, from)).toEqual({ stamps: 2, per: 3, earned: 0, due: 0 })
+    expect(stampCard(after(3), 0, from)).toEqual({ stamps: 0, per: 3, earned: 1, due: 1 })
+  })
+
+  test('what was already paid is not due again; 7 classes = 2 bananas and 1 stamp', () => {
+    expect(stampCard(after(7), 2, from)).toEqual({ stamps: 1, per: 3, earned: 2, due: 0 })
+    expect(stampCard(after(7), 1, from)).toEqual({ stamps: 1, per: 3, earned: 2, due: 1 })
   })
 })
