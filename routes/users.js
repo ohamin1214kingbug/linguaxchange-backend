@@ -1,5 +1,7 @@
 const express = require('express')
 const { loadStreak } = require('../utils/streak')
+const { rollLucky, CLAIM_HOURS } = require('../utils/luckyTip')
+const { grantBonus } = require('../utils/referrals')
 const { cleanInterests } = require('../utils/interests')
 const router = express.Router()
 const { createClient } = require('@supabase/supabase-js')
@@ -117,6 +119,53 @@ router.get('/me/streak', requireAuth, async (req, res) => {
     res.json({ ...(await loadStreak(req.userId, data)), teach_language: data?.teach_language || '', learn_languages: (data?.learn_languages || []).filter(Boolean) })
   } catch (e) {
     fail(res, 500, 'Could not load your streak', e)
+  }
+})
+
+// POST /api/users/me/tip-roll — the daily tip asks whether it's a lucky one
+// (utils/luckyTip.js). One roll a day: the day is claimed before rolling, so
+// reloading can't roll again. An unclaimed win is offered again for 24 h.
+router.post('/me/tip-roll', requireAuth, async (req, res) => {
+  try {
+    const now = new Date()
+    const today = now.toISOString().slice(0, 10)
+    const { data: u, error } = await supabase.from('users')
+      .select('phone_verified, tip_roll_day, lucky_banana_at, lucky_pending_until').eq('id', req.userId).single()
+    if (error || !u) return res.json({ lucky: false })
+    if (u.lucky_pending_until && new Date(u.lucky_pending_until) > now) return res.json({ lucky: true })
+    if (u.tip_roll_day === today) return res.json({ lucky: false })
+    const { data: claimed } = await supabase.from('users').update({ tip_roll_day: today })
+      .eq('id', req.userId).or(`tip_roll_day.is.null,tip_roll_day.neq.${today}`).select('id')
+    if (!claimed?.length) return res.json({ lucky: false })
+    const lucky = rollLucky({ phoneVerified: u.phone_verified, lastAwardAt: u.lucky_banana_at, now })
+    if (lucky) {
+      await supabase.from('users').update({ lucky_pending_until: new Date(now.getTime() + CLAIM_HOURS * 3600 * 1000).toISOString() }).eq('id', req.userId)
+    }
+    res.json({ lucky })
+  } catch (e) {
+    console.error('[LUCKY]', e.message)
+    res.json({ lucky: false })
+  }
+})
+
+// POST /api/users/me/lucky-claim — pay the lucky banana. Claiming clears the
+// pending win first, so a double click pays once; a banana that fails to
+// land puts the offer back.
+router.post('/me/lucky-claim', requireAuth, async (req, res) => {
+  try {
+    const now = new Date()
+    const { data: u } = await supabase.from('users').select('lucky_pending_until').eq('id', req.userId).single()
+    const { data: claimed } = await supabase.from('users')
+      .update({ lucky_pending_until: null, lucky_banana_at: now.toISOString() })
+      .eq('id', req.userId).gt('lucky_pending_until', now.toISOString()).select('id')
+    if (!claimed?.length) return res.status(409).json({ error: 'This lucky banana is no longer available' })
+    if (!(await grantBonus(req.userId, 'Lucky tip'))) {
+      await supabase.from('users').update({ lucky_pending_until: u?.lucky_pending_until, lucky_banana_at: null }).eq('id', req.userId)
+      return res.status(502).json({ error: 'tips.claimFailed' })
+    }
+    res.json({ ok: true })
+  } catch (e) {
+    fail(res, 500, 'tips.claimFailed', e)
   }
 })
 
