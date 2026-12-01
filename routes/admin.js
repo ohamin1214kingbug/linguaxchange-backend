@@ -29,7 +29,7 @@ router.use(requireAuth, requireAdmin)
 
 // Explicit allowlist rather than select('*') — excludes password_hash and
 // reset_token/reset_token_expires, which have no reason to leave the DB.
-const ADMIN_USER_COLUMNS = 'id, email, first_name, last_name, nationality, bio, photo_url, teach_language, teach_level, learn_languages, has_certificate, certificate_explanation, certificate_name, certificate_uploaded_at, learn_details, teaching_paused_until, booking_limited_until, is_approved, approval_reason, current_streak, longest_streak, timezone, phone_number, phone_verified, google_id, created_at, suspended_until, suspension_reason, deleted_at'
+const ADMIN_USER_COLUMNS = 'id, email, first_name, last_name, nationality, bio, photo_url, teach_language, teach_level, learn_languages, has_certificate, certificate_explanation, certificate_name, certificate_uploaded_at, learn_details, teach_languages, teach_levels, teaching_paused_until, booking_limited_until, is_approved, approval_reason, current_streak, longest_streak, timezone, phone_number, phone_verified, google_id, created_at, suspended_until, suspension_reason, deleted_at'
 
 // GET /api/admin/actions?group=bananas|safety|private — the Activity tab,
 // newest first, with the admin's and the member's first names.

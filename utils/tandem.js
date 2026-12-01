@@ -11,17 +11,20 @@
 const { sharedInterests } = require('./interests')
 
 const learns = u => (u.learn_languages || []).filter(Boolean)
-const teaches = u => (u.teach_language || '').trim()
+const { teachLangs } = require('./profileFields')
+// Every language a member teaches (up to 3 since 2026-12-01), main first.
+const teaches = u => teachLangs(u).map(l => String(l).trim()).filter(Boolean)
+const overlaps = (a, b) => a.some(x => b.includes(x))
 
 function tandemMatches(me, others, { times = {} } = {}) {
   const myTeach = teaches(me)
   const myLearn = learns(me)
   const myTimes = new Set(times[me.id] || [])
   return others
-    .filter(o => o.id !== me.id && teaches(o) && myLearn.includes(teaches(o)))
+    .filter(o => o.id !== me.id && overlaps(teaches(o), myLearn))
     .map(o => ({
       ...o,
-      perfect: Boolean(myTeach) && learns(o).includes(myTeach),
+      perfect: overlaps(learns(o), myTeach),
       sharedTimes: (times[o.id] || []).filter(t => myTimes.has(t)).length,
       sharedInterests: sharedInterests(me, o),
     }))
@@ -38,10 +41,10 @@ function openPeople(me, others, liveIds = new Set()) {
   const myTeach = teaches(me)
   const myLearn = learns(me)
   return others
-    .filter(o => o.id !== me.id && teaches(o))
+    .filter(o => o.id !== me.id && teaches(o).length)
     .map(o => {
-      const forMe = myLearn.includes(teaches(o))
-      return { ...o, forMe, perfect: forMe && Boolean(myTeach) && learns(o).includes(myTeach), live: liveIds.has(o.id), sharedInterests: sharedInterests(me, o) }
+      const forMe = overlaps(teaches(o), myLearn)
+      return { ...o, teach_languages: teaches(o), forMe, perfect: forMe && overlaps(learns(o), myTeach), live: liveIds.has(o.id), sharedInterests: sharedInterests(me, o) }
     })
     .sort((a, b) => (b.perfect - a.perfect) || (b.forMe - a.forMe) || (b.sharedInterests - a.sharedInterests) || (b.id - a.id))
 }
@@ -94,10 +97,11 @@ const GROUP_SIZES = [4, 6, 8]
 const GROUP_MAX_AHEAD_MS = 60 * DAY_MS
 
 // The side a member speaks in a group: the group language they teach.
-function groupSide(group, teachLanguage) {
-  const lang = (teachLanguage || '').trim()
-  if (lang && lang === group.lang_a) return 'a'
-  if (lang && lang === group.lang_b) return 'b'
+// teaching: one language or the list (a member teaches up to 3).
+function groupSide(group, teaching) {
+  const langs = (Array.isArray(teaching) ? teaching : [teaching]).map(l => String(l || '').trim())
+  if (langs.includes(group.lang_a)) return 'a'
+  if (langs.includes(group.lang_b)) return 'b'
   return null
 }
 
