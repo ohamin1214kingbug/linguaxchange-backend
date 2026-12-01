@@ -15,7 +15,7 @@ const { fail } = require('../utils/failure')
 const { decodeImage } = require('../utils/imageUpload')
 const { cleanImage } = require('../utils/imageClean')
 const { parseUserQuery, MAX_RESULTS, FUZZY_THRESHOLD } = require('../utils/userSearch')
-const { LANGUAGES, TEACH_LEVELS, PROFILE_COLORS, cleanLearnDetails, cleanTeaching, MAX_TEACH } = require('../utils/profileFields')
+const { LANGUAGES, TEACH_PICK_LEVELS: TEACH_LEVELS, PROFILE_COLORS, cleanLearnDetails, cleanTeaching, MAX_TEACH } = require('../utils/profileFields')
 const { decodeCertificate, cleanFileName, certificatePaths, CERTIFICATE_BUCKET } = require('../utils/certificateUpload')
 
 // Everything the profile screen needs. PUBLIC_FIELDS omits email; the

@@ -32,7 +32,7 @@ const PHONE_VERIFIED_TOKEN_TTL = '15m'
 // teach (or buy, once that exists) to keep participating.
 // Shared with the register form's pickers. 'Native' is offered there and is
 // not a CEFR level, so it is listed explicitly rather than derived.
-const { LANGUAGES, TEACH_LEVELS } = require('../utils/profileFields')
+const { LANGUAGES, TEACH_PICK_LEVELS: TEACH_LEVELS } = require('../utils/profileFields')
 
 const SIGNUP_CREDIT_GRANT = 3
 
