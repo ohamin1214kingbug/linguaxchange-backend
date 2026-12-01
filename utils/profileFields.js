@@ -3,7 +3,10 @@
 // Registration validated these and PATCH did not, so a level could be set
 // correctly at signup and replaced with anything at all afterwards — which
 // is how a translated label ended up stored as a level.
-const LANGUAGES = ['KO', 'ES', 'DE', 'EN', 'PT', 'FR', 'IT']
+// Every language members can teach and learn. Chinese and Japanese joined
+// on 2026-12-01 (they were alert-only before). The other utils read this
+// list rather than keeping their own copies.
+const LANGUAGES = ['KO', 'ES', 'DE', 'EN', 'PT', 'FR', 'IT', 'ZH', 'JA']
 
 // 'Native' is a value, not a label. Whatever the interface shows a Korean
 // speaker, what gets stored is this string, or the comparison below fails

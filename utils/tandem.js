@@ -91,7 +91,7 @@ function groupChatOpen(group, now = new Date()) {
 }
 
 // ---- Tandem groups ----
-const GROUP_LANGUAGES = ['KO', 'ES', 'DE', 'EN', 'PT', 'FR', 'IT']
+const { LANGUAGES: GROUP_LANGUAGES } = require('./profileFields')
 const GROUP_DURATIONS = [45, 60, 90]
 const GROUP_SIZES = [4, 6, 8]
 const GROUP_MAX_AHEAD_MS = 60 * DAY_MS
