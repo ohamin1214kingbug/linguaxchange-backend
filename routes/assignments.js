@@ -4,6 +4,7 @@ const { createClient } = require('@supabase/supabase-js')
 const { requireAuth, isAdmin } = require('../middleware/auth')
 const { publicGetLimiter } = require('../middleware/rateLimit')
 const { fail } = require('../utils/failure')
+const { teachLangs } = require('../utils/profileFields')
 const { validateAssignmentRequest, expiresAt, MAX_OPEN_PER_USER } = require('../utils/assignmentValidation')
 const { chargeForRequest, refundForRequest, REQUEST_COST } = require('../utils/requestCredits')
 
@@ -288,11 +289,11 @@ router.post('/:id/feedback', requireAuth, async (req, res) => {
     // user it would starve the feature before it had any.
     const { data: reviewer } = await supabase
       .from('users')
-      .select('teach_language')
+      .select('teach_language, teach_languages')
       .eq('id', req.userId)
       .maybeSingle()
 
-    if (!reviewer || reviewer.teach_language !== request.language_code) {
+    if (!reviewer || !teachLangs(reviewer).includes(request.language_code)) {
       return res.status(403).json({ error: 'You can only give feedback in your own native language' })
     }
 

@@ -15,6 +15,7 @@ const { formatSessionTime } = require('../utils/classReminder')
 const { FRONTEND_URL } = require('../utils/frontendUrl')
 const { cleanSlots, heatmap } = require('../utils/availability')
 const { isAdmin } = require('../middleware/auth')
+const { teachLangs } = require('../utils/profileFields')
 
 const supabase = createClient(
   process.env.SUPABASE_URL,
@@ -239,10 +240,10 @@ router.get('/:id/availability', requireAuth, async (req, res) => {
     if (!request) return res.status(404).json({ error: 'This request is no longer open' })
     const [{ data: rows, error }, { data: me }] = await Promise.all([
       supabase.from('request_availability').select('user_id, slots, users(first_name)').eq('request_id', request.id),
-      supabase.from('users').select('teach_language').eq('id', req.userId).maybeSingle(),
+      supabase.from('users').select('teach_language, teach_languages').eq('id', req.userId).maybeSingle(),
     ])
     if (error) return fail(res, 400, 'Could not load the free hours', error)
-    const seesNames = me?.teach_language === request.language_code || await isAdmin(req.userId)
+    const seesNames = teachLangs(me || {}).includes(request.language_code) || await isAdmin(req.userId)
     const cells = heatmap((rows || []).map(r => ({ user_id: r.user_id, first_name: r.users?.first_name, slots: r.slots })))
     res.json({
       mine: (rows || []).find(r => r.user_id === req.userId)?.slots || [],

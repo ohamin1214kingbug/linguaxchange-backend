@@ -139,6 +139,8 @@ router.post('/register', registerLimiter, async (req, res) => {
         bio: bio || null,
         teach_language: String(teach_language).toUpperCase(),
         teach_level: level,
+        teach_languages: [String(teach_language).toUpperCase()],
+        teach_levels: { [String(teach_language).toUpperCase()]: level },
         learn_languages: Array.isArray(learn_languages) ? learn_languages : [],
         has_certificate: typeof has_certificate === 'boolean' ? has_certificate : null,
         certificate_explanation: certificate_explanation || null,

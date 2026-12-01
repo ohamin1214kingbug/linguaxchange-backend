@@ -27,6 +27,8 @@ function anonymizedFields(userId, now = new Date()) {
     // Teaching/learning profile — content they authored about themselves.
     teach_language: null,
     teach_level: null,
+    teach_languages: [],
+    teach_levels: {},
     learn_languages: null,
     has_certificate: null,
     certificate_explanation: null,

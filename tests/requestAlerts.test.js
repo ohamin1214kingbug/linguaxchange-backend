@@ -12,7 +12,7 @@ const { wantsRequestEmails, buildRequestEmail, notifyTeachersOfRequest } = requi
 
 function chain(result) {
   const builder = {}
-  ;['select', 'eq', 'is', 'neq'].forEach((m) => { builder[m] = jest.fn(() => builder) })
+  ;['select', 'eq', 'is', 'neq', 'contains'].forEach((m) => { builder[m] = jest.fn(() => builder) })
   builder.then = (resolve) => resolve(result)
   return builder
 }
@@ -52,7 +52,8 @@ test('mails teachers of the language except those who opted out, never the stude
 
   await expect(notifyTeachersOfRequest(request)).resolves.toBe(1)
   expect(mockSendEmail.mock.calls[0][0].to).toBe('min@ucm.es')
-  expect(teachers.eq).toHaveBeenCalledWith('teach_language', 'KO')
+  // Anyone who teaches it, main language or not (2026-12-01).
+  expect(teachers.contains).toHaveBeenCalledWith('teach_languages', ['KO'])
   expect(teachers.neq).toHaveBeenCalledWith('id', 2)
 })
 

@@ -49,7 +49,8 @@ async function notifyTeachersOfRequest(request) {
     const { data: teachers, error } = await supabase
       .from('users')
       .select('id, email, first_name, timezone, time_format, notification_preferences')
-      .eq('teach_language', request.language_code)
+      // Anyone who teaches it, main language or not (up to 3 since 2026-12-01).
+      .contains('teach_languages', [request.language_code])
       .is('deleted_at', null)
       .neq('id', request.student_id)
     if (error) {

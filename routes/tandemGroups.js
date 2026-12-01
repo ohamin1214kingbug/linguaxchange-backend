@@ -2,10 +2,11 @@
 // 2026-11-19): a free conversation swap between two languages, conversation
 // only (no lesson, no host pay, so teaching classes stays worth it). Half
 // the seats are for speakers of each language; you join on the side of the
-// language you teach (users.teach_language). Members get a group chat open
+// language you teach (users.teach_languages, up to 3). Members get a group chat open
 // until 1 day after the call ends, and a video room from 10 minutes before
 // (routes/video.js, tandem_group_id).
 const express = require('express')
+const { teachLangs } = require('../utils/profileFields')
 const router = express.Router()
 const { createClient } = require('@supabase/supabase-js')
 const { requireAuth, requireVerifiedPhone } = require('../middleware/auth')
@@ -29,7 +30,7 @@ function groupView(group, members, me) {
   const half = group.size / 2
   const side = k => members.filter(m => m.side === k).map(m => ({ id: m.user_id, first_name: m.users?.first_name || '', photo_url: m.users?.photo_url || null }))
   const a = side('a'), b = side('b')
-  const mySide = mine?.side || groupSide(group, me.teach_language)
+  const mySide = mine?.side || groupSide(group, teachLangs(me))
   const full = mySide ? (mySide === 'a' ? a : b).length >= half : false
   return {
     ...group, half, side_a: a, side_b: b,
@@ -46,7 +47,7 @@ async function loadGroups(ids) {
 }
 
 async function me(userId) {
-  const { data } = await supabase.from('users').select('id, first_name, teach_language').eq('id', userId).single()
+  const { data } = await supabase.from('users').select('id, first_name, teach_language, teach_languages').eq('id', userId).single()
   return data || { id: userId }
 }
 
@@ -84,7 +85,7 @@ router.post('/', requireAuth, requireVerifiedPhone, chatPostLimiter, async (req,
   if (!v.ok) return res.status(400).json({ error: v.error })
   try {
     const host = await me(req.userId)
-    const side = groupSide(v.group, host.teach_language)
+    const side = groupSide(v.group, teachLangs(host))
     if (!side) return res.status(400).json({ error: 'One of the two languages must be the language you teach' })
     const { data: group, error } = await supabase.from('tandem_groups').insert([{ ...v.group, host_id: req.userId }]).select(GROUP).single()
     if (error) return fail(res, 400, 'Could not create the group', error)

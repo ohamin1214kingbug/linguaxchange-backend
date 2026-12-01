@@ -41,4 +41,33 @@ function cleanLearnDetails(details, learnLanguages) {
 // migrations/add_profile_color.sql and lib/profileColors.js in the frontend.
 const PROFILE_COLORS = ['yellow', 'blue', 'coral', 'green', 'purple', 'teal', 'white']
 
-module.exports = { LANGUAGES, TEACH_LEVELS, LEARN_LEVELS, LEARN_NOTE_MAX, PROFILE_COLORS, cleanLearnDetails }
+// Up to 3 teaching languages, each with a level from B2 up (owner,
+// 2026-12-01). The first is the main one, mirrored into teach_language /
+// teach_level for everything that only knows one.
+const TEACH_PICK_LEVELS = ['Native', 'C2', 'C1', 'B2']
+const MAX_TEACH = 3
+
+// The languages a member teaches, main first; falls back to the single
+// column for rows written before the list existed.
+function teachLangs(u) {
+  if (Array.isArray(u?.teach_languages) && u.teach_languages.length) return u.teach_languages
+  return u?.teach_language ? [u.teach_language] : []
+}
+
+// Pure. { ok, value: { teach_languages, teach_levels, teach_language,
+// teach_level } } or { ok: false, error }. An empty list clears teaching.
+function cleanTeaching(languages, levels = {}) {
+  if (!Array.isArray(languages)) return { ok: false, error: 'Send your teaching languages as a list' }
+  const list = [...new Set(languages.map(l => String(l || '').toUpperCase()))]
+  if (list.length > MAX_TEACH) return { ok: false, error: `You can teach up to ${MAX_TEACH} languages` }
+  if (list.some(l => !LANGUAGES.includes(l))) return { ok: false, error: 'That is not a language we support' }
+  const teach_levels = {}
+  for (const l of list) {
+    const level = (levels || {})[l] || 'Native'
+    if (!TEACH_PICK_LEVELS.includes(level)) return { ok: false, error: 'Teaching levels start at B2' }
+    teach_levels[l] = level
+  }
+  return { ok: true, value: { teach_languages: list, teach_levels, teach_language: list[0] || null, teach_level: list[0] ? teach_levels[list[0]] : null } }
+}
+
+module.exports = { LANGUAGES, TEACH_LEVELS, LEARN_LEVELS, LEARN_NOTE_MAX, PROFILE_COLORS, cleanLearnDetails, TEACH_PICK_LEVELS, MAX_TEACH, teachLangs, cleanTeaching }

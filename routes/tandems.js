@@ -20,10 +20,11 @@ const { sendEmail } = require('../utils/mailer')
 const { renderEmail } = require('../utils/emailTemplate')
 const { FRONTEND_URL } = require('../utils/frontendUrl')
 const { fail } = require('../utils/failure')
+const { teachLangs } = require('../utils/profileFields')
 
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY)
 
-const PUBLIC = 'id, first_name, photo_url, profile_color, teach_language, learn_languages, learn_details, interests'
+const PUBLIC = 'id, first_name, photo_url, profile_color, teach_language, teach_languages, teach_levels, learn_languages, learn_details, interests'
 const LIVE = ['pending', 'accepted']
 
 async function notify(userId, type, message) {
@@ -45,7 +46,7 @@ router.get('/', requireAuth, async (req, res) => {
   try {
     const now = new Date().toISOString()
     const [{ data: me }, { data: open }, { data: mine }] = await Promise.all([
-      supabase.from('users').select('id, teach_language, learn_languages, tandem_open, interests').eq('id', req.userId).single(),
+      supabase.from('users').select('id, teach_language, teach_languages, learn_languages, tandem_open, interests').eq('id', req.userId).single(),
       supabase.from('users').select(PUBLIC).eq('tandem_open', true).is('deleted_at', null)
         .or(`suspended_until.is.null,suspended_until.lt.${now}`).neq('id', req.userId).limit(1000),
       supabase.from('tandems').select('*').or(`requester_id.eq.${req.userId},partner_id.eq.${req.userId}`)
@@ -68,8 +69,9 @@ router.get('/', requireAuth, async (req, res) => {
       my_interests: me?.interests || [],
       open_count: (open || []).length,
       teach_language: me?.teach_language || '',
+      teach_languages: teachLangs(me || {}),
       learn_languages: (me?.learn_languages || []).filter(Boolean),
-      has_languages: Boolean(me?.teach_language?.trim()) && (me?.learn_languages || []).some(Boolean),
+      has_languages: teachLangs(me || {}).length > 0 && (me?.learn_languages || []).some(Boolean),
       matches: tandemMatches(me || { id: req.userId }, candidates, { times }),
       tandems: (mine || []).map(t => ({
         id: t.id, status: t.status, message: t.message, created_at: t.created_at,
@@ -91,7 +93,7 @@ router.get('/people', requireAuth, async (req, res) => {
   try {
     const now = new Date().toISOString()
     const [{ data: me }, { data: open, error }, { data: mine }] = await Promise.all([
-      supabase.from('users').select('id, teach_language, learn_languages, tandem_open, interests').eq('id', req.userId).single(),
+      supabase.from('users').select('id, teach_language, teach_languages, learn_languages, tandem_open, interests').eq('id', req.userId).single(),
       supabase.from('users').select(PUBLIC).eq('tandem_open', true).is('deleted_at', null)
         .or(`suspended_until.is.null,suspended_until.lt.${now}`).neq('id', req.userId).limit(1000),
       supabase.from('tandems').select('requester_id, partner_id').or(`requester_id.eq.${req.userId},partner_id.eq.${req.userId}`).in('status', LIVE),
@@ -113,19 +115,19 @@ router.put('/open', requireAuth, async (req, res) => {
   // Switching on bells other members, so it needs a verified phone;
   // switching off never does.
   if (open && !req.phoneVerified) return requireVerifiedPhone(req, res)
-  const { data: me } = await supabase.from('users').select('first_name, teach_language, learn_languages, tandem_open').eq('id', req.userId).single()
+  const { data: me } = await supabase.from('users').select('first_name, teach_language, teach_languages, learn_languages, tandem_open').eq('id', req.userId).single()
   const { error } = await supabase.from('users').update({ tandem_open: open }).eq('id', req.userId)
   if (error) return fail(res, 400, 'Could not save', error)
   res.json({ open })
-  const teach = me?.teach_language?.trim()
-  if (open && !me?.tandem_open && teach) {
+  const teach = teachLangs(me || {})
+  if (open && !me?.tandem_open && teach.length) {
     const { data: live } = await supabase.from('tandems').select('requester_id, partner_id')
       .or(`requester_id.eq.${req.userId},partner_id.eq.${req.userId}`).in('status', LIVE)
     const learns = (me.learn_languages || []).filter(Boolean).map(l => LANGUAGE_NAMES[l] || l).join(', ')
     alertLearners({
-      languages: [teach], senderId: req.userId, type: 'tandem_looking',
+      languages: teach, senderId: req.userId, type: 'tandem_looking',
       excludeIds: (live || []).flatMap(t => [t.requester_id, t.partner_id]),
-      message: `${me.first_name || 'A member'} is looking for a tandem: ${LANGUAGE_NAMES[teach] || teach}${learns ? ` ⇄ ${learns}` : ''}. Say hello?`,
+      message: `${me.first_name || 'A member'} is looking for a tandem: ${teach.map(l => LANGUAGE_NAMES[l] || l).join(', ')}${learns ? ` ⇄ ${learns}` : ''}. Say hello?`,
     }).catch(e => console.error('[TANDEM_LOOKING]', e.message))
   }
 })

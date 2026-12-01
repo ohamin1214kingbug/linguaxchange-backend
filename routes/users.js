@@ -15,14 +15,14 @@ const { fail } = require('../utils/failure')
 const { decodeImage } = require('../utils/imageUpload')
 const { cleanImage } = require('../utils/imageClean')
 const { parseUserQuery, MAX_RESULTS, FUZZY_THRESHOLD } = require('../utils/userSearch')
-const { LANGUAGES, TEACH_LEVELS, PROFILE_COLORS, cleanLearnDetails } = require('../utils/profileFields')
+const { LANGUAGES, TEACH_LEVELS, PROFILE_COLORS, cleanLearnDetails, cleanTeaching, MAX_TEACH } = require('../utils/profileFields')
 const { decodeCertificate, cleanFileName, certificatePaths, CERTIFICATE_BUCKET } = require('../utils/certificateUpload')
 
 // Everything the profile screen needs. PUBLIC_FIELDS omits email; the
 // owner-only responses add it. notification_preferences and the teaching
 // defaults are owner-only too — no one else needs to see your settings.
-const PUBLIC_FIELDS = 'id, first_name, last_name, nationality, bio, photo_url, teach_language, teach_level, learn_languages, has_certificate, certificate_explanation, certificate_uploaded_at, profile_color, is_approved, current_streak, longest_streak, timezone, timezone_source, time_format, university_domain, university_verified_at, interests'
-const USER_FIELDS = 'id, email, phone_verified, first_name, last_name, nationality, bio, photo_url, teach_language, teach_level, learn_languages, has_certificate, certificate_explanation, certificate_name, certificate_uploaded_at, learn_details, profile_color, is_approved, current_streak, longest_streak, timezone, timezone_source, time_format, notification_preferences, default_class_duration_minutes, default_max_students, university_domain, university_verified_at, tandem_open, interests'
+const PUBLIC_FIELDS = 'id, first_name, last_name, nationality, bio, photo_url, teach_language, teach_level, teach_languages, teach_levels, learn_languages, has_certificate, certificate_explanation, certificate_uploaded_at, profile_color, is_approved, current_streak, longest_streak, timezone, timezone_source, time_format, university_domain, university_verified_at, interests'
+const USER_FIELDS = 'id, email, phone_verified, first_name, last_name, nationality, bio, photo_url, teach_language, teach_level, teach_languages, teach_levels, learn_languages, has_certificate, certificate_explanation, certificate_name, certificate_uploaded_at, learn_details, profile_color, is_approved, current_streak, longest_streak, timezone, timezone_source, time_format, notification_preferences, default_class_duration_minutes, default_max_students, university_domain, university_verified_at, tandem_open, interests'
 
 const supabase = createClient(
   process.env.SUPABASE_URL,
@@ -43,7 +43,7 @@ const supabase = createClient(
 // Returns what a result row needs and nothing more. The code is included
 // because finding someone by name is how you get the code you then paste
 // into a report.
-const SEARCH_FIELDS = 'id, first_name, last_name, photo_url, nationality, teach_language, teach_level'
+const SEARCH_FIELDS = 'id, first_name, last_name, photo_url, nationality, teach_language, teach_level, teach_languages, teach_levels'
 
 router.get('/search', requireAuth, publicGetLimiter, async (req, res) => {
   const parsed = parseUserQuery(req.query.q)
@@ -351,7 +351,7 @@ router.patch('/:id', requireAuth, async (req, res) => {
   if (req.userId !== parseInt(req.params.id)) {
     return res.status(403).json({ error: 'You can only edit your own profile' })
   }
-  const allowed = ['bio', 'nationality', 'photo_url', 'teach_language', 'teach_level', 'learn_languages', 'learn_details', 'profile_color', 'has_certificate', 'certificate_explanation', 'first_name', 'last_name', 'timezone', 'timezone_source', 'time_format', 'notification_preferences', 'default_class_duration_minutes', 'default_max_students', 'interests']
+  const allowed = ['bio', 'nationality', 'photo_url', 'teach_language', 'teach_level', 'learn_languages', 'learn_details', 'profile_color', 'has_certificate', 'certificate_explanation', 'first_name', 'last_name', 'timezone', 'timezone_source', 'time_format', 'notification_preferences', 'default_class_duration_minutes', 'default_max_students', 'interests', 'teach_languages', 'teach_levels']
   // Registration checks these and this route did not, so a value set
   // correctly at signup could be replaced with anything afterwards. That is
   // how a translated label — "원어민" instead of "Native" — was stored as a
@@ -370,6 +370,22 @@ router.patch('/:id', requireAuth, async (req, res) => {
     const cleaned = cleanLearnDetails(req.body.learn_details, req.body.learn_languages)
     if (!cleaned.ok) return res.status(400).json({ error: cleaned.error })
     req.body.learn_details = cleaned.value
+  }
+  // Up to 3 teaching languages with a level each (owner, 2026-12-01). The
+  // first becomes teach_language / teach_level, so the single-language
+  // fields always agree with the list. A lone teach_language (an older
+  // form) is moved to the front of the list instead of replacing it.
+  if (req.body.teach_languages !== undefined) {
+    const teaching = cleanTeaching(req.body.teach_languages, req.body.teach_levels)
+    if (!teaching.ok) return res.status(400).json({ error: teaching.error })
+    Object.assign(req.body, teaching.value)
+  } else if (req.body.teach_language) {
+    const { data: cur } = await supabase.from('users').select('teach_languages, teach_levels').eq('id', req.userId).single()
+    const list = [req.body.teach_language, ...(cur?.teach_languages || []).filter(l => l !== req.body.teach_language)].slice(0, MAX_TEACH)
+    const levels = { ...(cur?.teach_levels || {}) }
+    if (req.body.teach_level) levels[req.body.teach_language] = req.body.teach_level
+    req.body.teach_languages = list
+    req.body.teach_levels = Object.fromEntries(list.map(l => [l, levels[l] || 'Native']))
   }
   if (req.body.interests !== undefined) {
     const interests = cleanInterests(req.body.interests)
