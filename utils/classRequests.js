@@ -18,7 +18,7 @@ const MAX_DETAILS = 400
 const { MAX_CLASS_SIZE, isValidClassSize, CLASS_SIZE_ERROR } = require('./classSize')
 const { cleanSlots } = require('./availability')
 
-const LANGUAGES = ['KO', 'ES', 'DE', 'EN', 'PT', 'FR', 'IT']
+const { LANGUAGES } = require('./profileFields')
 const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2']
 
 function expiresAt(from = new Date()) {

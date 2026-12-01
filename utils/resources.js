@@ -1,5 +1,5 @@
 const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2']
-const LANGUAGE_CODES = ['KO', 'ES', 'DE', 'EN', 'PT', 'FR', 'IT']
+const { LANGUAGES: LANGUAGE_CODES } = require('./profileFields')
 const AUDIENCES = ['learner', 'teacher']
 const MAX_TITLE = 200
 const MAX_DESCRIPTION = 1000

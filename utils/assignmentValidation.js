@@ -1,7 +1,7 @@
 // Pure. No database, no network — so the rules are testable in milliseconds
 // and the route stays a thin shell around them, matching utils/classRequests.js.
 
-const LANGUAGES = ['KO', 'ES', 'DE', 'EN', 'PT', 'FR', 'IT']
+const { LANGUAGES } = require('./profileFields')
 const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2']
 
 // One banana buys a 60-minute class. If it also bought annotation of a
