@@ -19,6 +19,8 @@ const { summarize } = require('../utils/survey')
 const { cancelTeacherClasses } = require('../utils/classCancellation')
 const { pushNotifications } = require('../utils/push')
 const { certificatePaths, CERTIFICATE_BUCKET } = require('../utils/certificateUpload')
+const { openBananaAccount, sendWelcomeEmail } = require('../utils/startMember')
+const { notifyInviteJoined } = require('../utils/referrals')
 
 const supabase = createClient(
   process.env.SUPABASE_URL,
@@ -34,7 +36,7 @@ const ADMIN_USER_COLUMNS = 'id, email, first_name, last_name, nationality, bio, 
 // GET /api/admin/actions?group=bananas|safety|private — the Activity tab,
 // newest first, with the admin's and the member's first names.
 const ACTION_GROUPS = {
-  bananas: ['give_bananas'],
+  bananas: ['give_bananas', 'verify_by_hand'],
   safety: ['suspend', 'unsuspend', 'delete_member', 'lift_no_show', 'reject_member', 'reject_class'],
   private: ['open_certificate', 'open_evidence', 'remove_certificate'],
 }
@@ -271,6 +273,36 @@ router.post('/users/:id/credit', async (req, res) => {
   } catch (e) {
     console.error(e)
     res.status(500).json({ error: 'Could not add credit' })
+  }
+})
+
+// POST /api/admin/users/:id/verify-by-hand
+// For members whose phone our SMS can't reach: Twilio stopped delivering to
+// Cuba on 2025-09-15, so a Cuban member could sign up with Google but never
+// verify (owner, 2026-12-02). The admin checks they're a real person, then
+// this does what the phone step does: phone_verified, starting bananas,
+// welcome email. No phone number is stored, which is how the admin page
+// tells these members apart. Only flips a false, so it can't run twice.
+router.post('/users/:id/verify-by-hand', async (req, res) => {
+  try {
+    const { data: user, error } = await supabase.from('users')
+      .update({ phone_verified: true })
+      .eq('id', req.params.id).eq('phone_verified', false).is('deleted_at', null)
+      .select('id, email, first_name, referred_by')
+      .maybeSingle()
+    if (error) return fail(res, 400, 'Could not verify this member', error)
+    if (!user) return res.status(409).json({ error: 'This member is already verified or no longer exists' })
+
+    const granted = await openBananaAccount(user.id)
+    await logAdminAction(req.userId, 'verify_by_hand', { targetType: 'user', targetId: Number(user.id), detail: { granted } })
+    res.json({ success: true, granted })
+    if (granted) {
+      sendWelcomeEmail(user).catch(e => console.error('[VERIFY_BY_HAND] welcome', e.message))
+      if (user.referred_by) notifyInviteJoined(user.referred_by, user.first_name)
+    }
+  } catch (e) {
+    console.error(e)
+    res.status(500).json({ error: 'Could not verify this member' })
   }
 })
 

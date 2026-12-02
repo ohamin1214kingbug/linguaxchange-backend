@@ -22,36 +22,16 @@ const { fail } = require('../utils/failure')
 const { resolveReferrer, notifyInviteJoined } = require('../utils/referrals')
 const { notifyAdminsOfNewMember, notifyAdminsOfBlockedCountry } = require('../utils/adminNotify')
 const { isSuspended } = require('../utils/suspension')
-const { grantSurveyBanana } = require('../utils/surveyBanana')
+const { SIGNUP_CREDIT_GRANT, sendWelcomeEmail, openBananaAccount } = require('../utils/startMember')
 const { newCode, issueCodeToken, checkCode, issueVerifiedToken, isVerifiedFor, codeEmail, normalize } = require('../utils/emailCode')
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000
 // Long enough to finish the rest of the registration form after verifying,
 // short enough that a leaked token can't be replayed much later.
 const PHONE_VERIFIED_TOKEN_TTL = '15m'
-// Enough to attend a few classes before a new user hits 0 and needs to
-// teach (or buy, once that exists) to keep participating.
 // Shared with the register form's pickers. 'Native' is offered there and is
 // not a CEFR level, so it is listed explicitly rather than derived.
 const { LANGUAGES, TEACH_PICK_LEVELS: TEACH_LEVELS } = require('../utils/profileFields')
 
-const SIGNUP_CREDIT_GRANT = 3
-
-// POST /api/auth/register
-// Both sign-up paths send this. Until 2026-11 only Google sign-ups did.
-function sendWelcomeEmail({ email, first_name }) {
-  return sendEmail({
-    to: email,
-    subject: 'Welcome to GongbuLeng!',
-    ...renderEmail({
-      heading: `Welcome, ${first_name}!`,
-      paragraphs: [
-        `You start with ${SIGNUP_CREDIT_GRANT} bananas. Joining a class costs 1, and you earn 1 for every student who attends a class you teach.`,
-        'Join a class, ask for the one you want, or teach your own language: your classes go live as soon as you post them.',
-      ],
-      button: { label: 'Browse classes', url: `${FRONTEND_URL}/classes` },
-    }),
-  })
-}
 
 // POST /api/auth/send-email-code {email} — emails a 6-digit code and returns
 // { code_token } to send back with it (utils/emailCode.js). Sent whether or
@@ -330,27 +310,15 @@ router.post('/add-phone', requireAuth, otpCheckLimiter, async (req, res) => {
 
     if (error) return fail(res, 400, 'Could not verify phone number', error)
 
-    const { data: existingCredit } = await supabase
-      .from('credits')
-      .select('user_id')
-      .eq('user_id', req.userId)
-      .maybeSingle()
-
-    if (!existingCredit) {
-      await supabase
-        .from('credits')
-        .insert([{ user_id: req.userId, balance: SIGNUP_CREDIT_GRANT }])
-    }
-
-    // A survey finished before the phone was verified pays its banana now.
-    const survey = existingCredit ? 'none' : await grantSurveyBanana(req.userId).catch(() => 'none')
+    // A survey finished before the phone was verified pays its banana too.
+    const granted = await openBananaAccount(req.userId)
     const { referred_by, ...user } = updated
     // `granted` lets the page say "3 bananas added" only when they were.
-    res.json({ user, granted: existingCredit ? 0 : SIGNUP_CREDIT_GRANT + (survey === 'granted' ? 1 : 0) })
+    res.json({ user, granted })
     // First verification = the signup is now real: the messages a Google
     // signup used to send at once (see /google). Best effort, after the reply.
     // The admin's "new member" email goes here too (no approval step).
-    if (!existingCredit) {
+    if (granted) {
       sendWelcomeEmail(user).catch(e => console.error('[ADD_PHONE] welcome', e.message))
       notifyAdminsOfNewMember(user, { method: 'google', referred_by }).catch(e => console.error('[ADD_PHONE] admin', e.message))
       if (referred_by) notifyInviteJoined(referred_by, user.first_name)
