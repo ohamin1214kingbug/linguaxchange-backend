@@ -116,7 +116,12 @@ async function notifyAdminsOfBlockedCountry({ country, email, method, key }) {
         subject: `📵 Someone couldn't get a phone code: ${where}`,
         ...renderEmail({
           heading: "Someone couldn't get a phone code",
-          paragraphs: [`A new member tried to verify their phone, but Twilio doesn't send codes to ${name}.`],
+          paragraphs: [
+            `A new member tried to verify their phone, but Twilio doesn't send codes to ${name}.`,
+            // Some countries can't be switched on at all (Cuba since
+            // 2025-09-15). The member's page offers to skip the phone step.
+            `If ${name} can't be switched on in Twilio, they can skip the phone step and you verify them by hand: Admin page → Users → their card → ✋ Verify by hand (${FRONTEND_URL}/admin).`,
+          ],
           box,
           button: reply ? { label: 'Send them the "it works now" email', url: reply } : undefined,
           footnote: `To let them in: Twilio → Verify → Fraud & Geo Permissions → Geo Permissions → ${name} → SMS & RCS: Allow All Traffic. Then press the button above (it works for 7 days). If the same person tries again, no second email; at most ${BLOCKED_PER_DAY} of these a day.`,
