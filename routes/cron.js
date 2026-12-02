@@ -11,6 +11,7 @@ const { purgeChats } = require('../utils/chatRetention')
 const { runAdminDigest } = require('../utils/adminDigest')
 const { runHealthChecks } = require('../utils/healthChecks')
 const { recordRun, REMINDER_JOB } = require('../utils/cronHeartbeat')
+const { sendTandemReminders, sendWaitingAlerts } = require('../utils/tandemCalls')
 
 // GET/POST /api/cron/send-class-reminders
 // Meant to be hit every 5-10 minutes by Railway's cron scheduler or a free
@@ -27,6 +28,10 @@ async function handleSendReminders(req, res) {
   const startingSoonNotified = await sendStartingSoonNotifications()
   const liveNotified = await sendLiveNotifications()
   const endedNotified = await sendEndedNotifications()
+  // Tandem calls: reminders 1 hour and 10 minutes before, and "X is waiting
+  // for you" (utils/tandemCalls.js). Caught: a failure must not cost the rest.
+  const tandemReminders = await sendTandemReminders().catch(e => { console.error('[TANDEM_REMINDER]', e.message); return null })
+  const tandemWaiting = await sendWaitingAlerts().catch(e => { console.error('[TANDEM_WAITING]', e.message); return null })
   // Before the payout sweep: a teacher no-show cancels the session, which
   // keeps it out of payouts.
   const noShows = await runNoShowChecks()
@@ -69,7 +74,7 @@ async function handleSendReminders(req, res) {
   await recordRun(REMINDER_JOB)
 
   res.json({
-    ...summary, startingSoonNotified, liveNotified, endedNotified, noShows, requestsRefunded,
+    ...summary, startingSoonNotified, liveNotified, endedNotified, tandemReminders, tandemWaiting, noShows, requestsRefunded,
     feedbackReleased, assignmentsRefunded, attendancePaid, classesCompleted, chatMessagesRemoved, adminDigest,
   })
 }

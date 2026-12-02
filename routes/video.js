@@ -7,6 +7,7 @@ const { buildRoomName } = require('../utils/roomName')
 const { buildJaasToken } = require('../utils/jaasToken')
 const { canJoinClassroom } = require('../utils/classroomAccess')
 const { TANDEM_CALL_MINUTES } = require('../utils/tandem')
+const { recordTandemJoin } = require('../utils/tandemCalls')
 
 const supabase = createClient(
   process.env.SUPABASE_URL,
@@ -143,6 +144,9 @@ async function tandemRoom(req, res) {
       console.error('[VIDEO] JaaS env vars missing - cannot issue a room token')
       return res.status(500).json({ error: 'Video is not configured' })
     }
+    // Who came (Phase 2 no-shows read it), and "X is waiting for you" to the
+    // other partner if the call has started. Best effort: never blocks the room.
+    recordTandemJoin(t.tandem, req.userId).catch(e => console.error('[VIDEO_TANDEM] join', e.message))
     const { data: people } = await supabase.from('users').select('id, first_name, last_name').in('id', [req.userId, t.otherId])
     const me = (people || []).find(p => p.id === req.userId)
     const other = (people || []).find(p => p.id === t.otherId)

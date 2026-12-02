@@ -21,6 +21,7 @@ const { renderEmail } = require('../utils/emailTemplate')
 const { FRONTEND_URL } = require('../utils/frontendUrl')
 const { fail } = require('../utils/failure')
 const { teachLangs } = require('../utils/profileFields')
+const { startCall } = require('../utils/tandemCalls')
 
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY)
 
@@ -235,7 +236,8 @@ router.get('/:id/chat', requireAuth, async (req, res) => {
     if (after) query = query.gt('id', after)
     const [{ data, error }, { data: other }] = await Promise.all([
       query,
-      supabase.from('users').select(PUBLIC).eq('id', t.otherId).maybeSingle(),
+      // timezone: the chat shows the agreed time in the partner's zone too.
+      supabase.from('users').select(`${PUBLIC}, timezone`).eq('id', t.otherId).maybeSingle(),
     ])
     if (error) return fail(res, 400, 'Could not load the chat', error)
     res.json({
@@ -301,9 +303,9 @@ router.post('/:id/agree', requireAuth, requireVerifiedPhone, async (req, res) =>
     const { error } = await supabase.from('tandems').update(update).eq('id', t.tandem.id)
     if (error) return fail(res, 400, 'Could not accept the time', error)
     res.json(update)
-    const { data: me } = await supabase.from('users').select('first_name').eq('id', req.userId).single()
-    notify(t.otherId, 'tandem_time', `${me?.first_name || 'Your partner'} accepted your time. The video call opens 10 minutes before.`)
-      .catch(e => console.error('[TANDEM_AGREE]', e.message))
+    // Email + bell + phone notification to both: a bell alone was missed
+    // (owner, 2026-12-02). The reminders follow from the tandem_calls row.
+    startCall({ ...t.tandem, ...update }, msg.proposed_time).catch(e => console.error('[TANDEM_AGREE]', e.message))
   } catch (e) {
     console.error('[TANDEM_AGREE]', e.message)
     res.status(500).json({ error: 'Could not accept the time' })
