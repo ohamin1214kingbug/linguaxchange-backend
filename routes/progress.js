@@ -34,8 +34,15 @@ function cleanCheck(body = {}) {
 // when the change isn't valid.
 //   kind 'can':      value true/false     (an "I can…" item)
 //   kind 'practice': value [right, total] (a grammar topic's practice)
-function applyStudy(progress = {}, { language_code, level, kind, index, value } = {}) {
+function applyStudy(progress = {}, { language_code, level, kind, index, value } = {}, now = new Date()) {
   if (!LANGUAGES.includes(language_code) || !LEVELS.includes(level)) return null
+  // The level the member says they're at (owner, 2026-12-04: "my level is
+  // B1" after a check said B2). Shown until they take a newer level check.
+  if (kind === 'level') {
+    const next = JSON.parse(JSON.stringify(progress || {}))
+    ;(next[language_code] ||= {}).level = { level, at: now.toISOString() }
+    return next
+  }
   if (!Number.isInteger(index) || index < 0 || index > 50) return null
   const next = JSON.parse(JSON.stringify(progress || {}))
   const spot = ((next[language_code] ||= {})[level] ||= {})

@@ -27,3 +27,9 @@ test('ticks and practice scores are stored per language, level and item', () => 
   expect(applyStudy(p, { language_code: 'ES', level: 'A2', kind: 'can', index: 1, value: 'yes' })).toBeNull()
   expect(applyStudy(p, { language_code: 'ES', level: 'A2', kind: 'other', index: 1, value: true })).toBeNull()
 })
+
+test('a member can set their own level; it is kept with the time they set it', () => {
+  const p = applyStudy({ DE: { B2: { can: [1] } } }, { language_code: 'DE', level: 'B1', kind: 'level' }, new Date('2026-12-04T10:00:00Z'))
+  expect(p.DE).toEqual({ B2: { can: [1] }, level: { level: 'B1', at: '2026-12-04T10:00:00.000Z' } })
+  expect(applyStudy({}, { language_code: 'DE', level: 'Z9', kind: 'level' })).toBeNull()
+})
