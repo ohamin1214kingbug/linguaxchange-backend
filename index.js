@@ -51,6 +51,7 @@ const pushRoutes = require('./routes/push')
 const chatRoutes = require('./routes/chat')
 const requestChatRoutes = require('./routes/requestChat')
 const tandemRoutes = require('./routes/tandems')
+const progressRoutes = require('./routes/progress')
 const tandemGroupRoutes = require('./routes/tandemGroups')
 
 const app = express()
@@ -159,6 +160,7 @@ app.use('/api/push', pushRoutes)
 app.use('/api/chat', chatRoutes)
 app.use('/api/requests', requestChatRoutes)
 app.use('/api/tandems', tandemRoutes)
+app.use('/api/progress', progressRoutes)
 app.use('/api/tandem-groups', tandemGroupRoutes)
 
 // Oversized bodies get rejected by body-parser before any route handler

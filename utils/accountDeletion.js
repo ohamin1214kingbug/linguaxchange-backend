@@ -81,6 +81,7 @@ const OWN_DATA_DELETIONS = [
   { table: 'chat_messages', column: 'user_id' },
   { table: 'push_subscriptions', column: 'user_id' },
   { table: 'room_joins', column: 'user_id' },
+  { table: 'level_checks', column: 'user_id' },
   { table: 'no_show_events', column: 'user_id' },
   { table: 'request_offers', column: 'teacher_id' }
 ]
