@@ -12,6 +12,7 @@ const { runAdminDigest } = require('../utils/adminDigest')
 const { runHealthChecks } = require('../utils/healthChecks')
 const { recordRun, REMINDER_JOB } = require('../utils/cronHeartbeat')
 const { sendTandemReminders, sendWaitingAlerts } = require('../utils/tandemCalls')
+const { askAfterCalls, autoResolve } = require('../utils/tandemOutcomes')
 
 // GET/POST /api/cron/send-class-reminders
 // Meant to be hit every 5-10 minutes by Railway's cron scheduler or a free
@@ -32,6 +33,10 @@ async function handleSendReminders(req, res) {
   // for you" (utils/tandemCalls.js). Caught: a failure must not cost the rest.
   const tandemReminders = await sendTandemReminders().catch(e => { console.error('[TANDEM_REMINDER]', e.message); return null })
   const tandemWaiting = await sendWaitingAlerts().catch(e => { console.error('[TANDEM_WAITING]', e.message); return null })
+  // After the call: ask what happened, and decide unanswered ones after 24h
+  // (utils/tandemOutcomes.js).
+  const tandemAsked = await askAfterCalls().catch(e => { console.error('[TANDEM_ASK]', e.message); return null })
+  const tandemResolved = await autoResolve().catch(e => { console.error('[TANDEM_RESOLVE]', e.message); return null })
   // Before the payout sweep: a teacher no-show cancels the session, which
   // keeps it out of payouts.
   const noShows = await runNoShowChecks()
@@ -74,7 +79,7 @@ async function handleSendReminders(req, res) {
   await recordRun(REMINDER_JOB)
 
   res.json({
-    ...summary, startingSoonNotified, liveNotified, endedNotified, tandemReminders, tandemWaiting, noShows, requestsRefunded,
+    ...summary, startingSoonNotified, liveNotified, endedNotified, tandemReminders, tandemWaiting, tandemAsked, tandemResolved, noShows, requestsRefunded,
     feedbackReleased, assignmentsRefunded, attendancePaid, classesCompleted, chatMessagesRemoved, adminDigest,
   })
 }

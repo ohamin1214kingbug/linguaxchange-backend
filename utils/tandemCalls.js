@@ -102,7 +102,7 @@ function hourMessage(me, other, startsAt, tandemId) {
       paragraphs: [
         `At ${t.mine} your time${t.theirs ? ` (${t.theirs} for ${other.first_name})` : ''}.`,
         t.note,
-        `Can't make it? Tell ${other.first_name} in the chat now, so they don't wait for you.`,
+        `Can't make it? Postpone it on the tandem page now (free until 1 hour before), so ${other.first_name} doesn't wait for you.`,
       ],
       button: { label: 'Open the tandem', url: link(tandemId) },
     }),
@@ -163,6 +163,10 @@ const both = tandem => [tandem.requester_id, tandem.partner_id]
 
 // routes/tandems.js /agree: save the call, then tell both partners.
 async function startCall(tandem, startsAt) {
+  // A new time agreed while another call was still to come replaces it:
+  // that one is moved, not missed (utils/tandemOutcomes.js).
+  await supabase.from('tandem_calls').update({ outcome: 'postponed', resolved_at: new Date().toISOString() })
+    .eq('tandem_id', tandem.id).is('outcome', null).neq('starts_at', startsAt).gt('starts_at', new Date().toISOString())
   const { error } = await supabase.from('tandem_calls')
     .upsert([{ tandem_id: tandem.id, starts_at: startsAt }], { onConflict: 'tandem_id,starts_at', ignoreDuplicates: true })
   if (error) console.error('[TANDEM_CALL] save', error.message)
@@ -241,5 +245,5 @@ async function recordTandemJoin(tandem, userId, now = new Date()) {
 module.exports = {
   callTimes, languagePair, isCurrentCall, waitingTarget,
   agreedMessage, hourMessage, soonMessage, waitingMessage,
-  startCall, sendTandemReminders, sendWaitingAlerts, recordTandemJoin,
+  startCall, sendTandemReminders, sendWaitingAlerts, recordTandemJoin, tell,
 }

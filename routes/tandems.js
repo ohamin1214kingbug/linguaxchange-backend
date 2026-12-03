@@ -22,6 +22,7 @@ const { FRONTEND_URL } = require('../utils/frontendUrl')
 const { fail } = require('../utils/failure')
 const { teachLangs } = require('../utils/profileFields')
 const { startCall } = require('../utils/tandemCalls')
+const { pausedUntil, openQuestion, answerCall, postponeCall, historyFor } = require('../utils/tandemOutcomes')
 
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY)
 
@@ -36,6 +37,20 @@ async function notify(userId, type, message) {
 }
 
 // The tandem and this member's place in it, or null when not theirs.
+// Tandem Phase 2 rules (utils/tandemOutcomes.js): a member paused for
+// missed calls can't start or schedule tandems, and the next time with a
+// partner waits until the last call with them is answered. The errors are
+// translation keys (the tandem pages show them with t()).
+async function myPause(userId) {
+  const { data } = await supabase.from('users').select('tandem_paused_until').eq('id', userId).maybeSingle()
+  return pausedUntil(data)
+}
+async function scheduleBlock(t, userId) {
+  if (await myPause(userId)) return 'tandem.pausedError'
+  if (await openQuestion(t.tandem, userId)) return 'tandem.answerFirst'
+  return null
+}
+
 async function loadTandem(id, userId) {
   const { data } = await supabase.from('tandems').select('*').eq('id', id).maybeSingle()
   const role = tandemRole(data, userId)
@@ -47,7 +62,7 @@ router.get('/', requireAuth, async (req, res) => {
   try {
     const now = new Date().toISOString()
     const [{ data: me }, { data: open }, { data: mine }] = await Promise.all([
-      supabase.from('users').select('id, teach_language, teach_languages, learn_languages, tandem_open, interests').eq('id', req.userId).single(),
+      supabase.from('users').select('id, teach_language, teach_languages, learn_languages, tandem_open, interests, tandem_paused_until').eq('id', req.userId).single(),
       supabase.from('users').select(PUBLIC).eq('tandem_open', true).is('deleted_at', null)
         .or(`suspended_until.is.null,suspended_until.lt.${now}`).neq('id', req.userId).limit(1000),
       supabase.from('tandems').select('*').or(`requester_id.eq.${req.userId},partner_id.eq.${req.userId}`)
@@ -67,6 +82,7 @@ router.get('/', requireAuth, async (req, res) => {
     const byId = Object.fromEntries((others || []).map(u => [u.id, u]))
     res.json({
       open: Boolean(me?.tandem_open),
+      paused_until: pausedUntil(me),
       my_interests: me?.interests || [],
       open_count: (open || []).length,
       teach_language: me?.teach_language || '',
@@ -116,6 +132,7 @@ router.put('/open', requireAuth, async (req, res) => {
   // Switching on bells other members, so it needs a verified phone;
   // switching off never does.
   if (open && !req.phoneVerified) return requireVerifiedPhone(req, res)
+  if (open && await myPause(req.userId)) return res.status(403).json({ error: 'tandem.pausedError' })
   const { data: me } = await supabase.from('users').select('first_name, teach_language, teach_languages, learn_languages, tandem_open').eq('id', req.userId).single()
   const { error } = await supabase.from('users').update({ tandem_open: open }).eq('id', req.userId)
   if (error) return fail(res, 400, 'Could not save', error)
@@ -158,6 +175,7 @@ router.post('/', requireAuth, requireVerifiedPhone, chatPostLimiter, async (req,
       supabase.from('users').select('id, first_name, email, tandem_open, deleted_at').eq('id', partnerId).maybeSingle(),
       supabase.from('users').select('first_name, tandem_open').eq('id', req.userId).single(),
     ])
+    if (await myPause(req.userId)) return res.status(403).json({ error: 'tandem.pausedError' })
     if (!me?.tandem_open) return res.status(400).json({ error: 'Switch on "Find me a partner" first, so they can see you too' })
     if (!partner?.tandem_open || partner.deleted_at) return res.status(400).json({ error: 'This member is not open to a tandem' })
     const { data, error } = await supabase.from('tandems')
@@ -218,7 +236,7 @@ router.post('/:id/end', requireAuth, async (req, res) => {
 })
 
 const toMessage = row => ({
-  id: row.id, body: row.body, created_at: row.created_at, proposed_time: row.proposed_time,
+  id: row.id, body: row.body, created_at: row.created_at, proposed_time: row.proposed_time, postponed_from: row.postponed_from || null,
   user_id: row.user_id, first_name: row.users?.first_name || '',
 })
 
@@ -229,15 +247,18 @@ router.get('/:id/chat', requireAuth, async (req, res) => {
     const t = await loadTandem(req.params.id, req.userId)
     if (!t || !['accepted', 'ended'].includes(t.tandem.status)) return res.status(403).json({ error: 'This chat opens once the hello is accepted' })
     let query = supabase.from('chat_messages')
-      .select('id, body, created_at, proposed_time, user_id, users(first_name)')
+      .select('id, body, created_at, proposed_time, postponed_from, user_id, users(first_name)')
       .eq('thread_type', 'tandem').eq('thread_id', t.tandem.id).is('deleted_at', null)
       .order('id', { ascending: true }).limit(300)
     const after = parseInt(req.query.after)
     if (after) query = query.gt('id', after)
-    const [{ data, error }, { data: other }] = await Promise.all([
+    const [{ data, error }, { data: other }, question, paused_until] = await Promise.all([
       query,
       // timezone: the chat shows the agreed time in the partner's zone too.
       supabase.from('users').select(`${PUBLIC}, timezone`).eq('id', t.otherId).maybeSingle(),
+      // The question about the last call, shown at the top until answered.
+      openQuestion(t.tandem, req.userId).catch(() => null),
+      myPause(req.userId).catch(() => null),
     ])
     if (error) return fail(res, 400, 'Could not load the chat', error)
     res.json({
@@ -245,7 +266,7 @@ router.get('/:id/chat', requireAuth, async (req, res) => {
         id: t.tandem.id, status: t.tandem.status, message: t.tandem.message, incoming: t.role === 'partner',
         agreed_time: t.tandem.agreed_time, chat_open_until: t.tandem.chat_open_until,
       },
-      open: tandemChatOpen(t.tandem), other, messages: (data || []).map(toMessage),
+      open: tandemChatOpen(t.tandem), other, messages: (data || []).map(toMessage), question, paused_until,
     })
   } catch (e) {
     console.error('[TANDEM_CHAT]', e.message)
@@ -263,13 +284,15 @@ router.post('/:id/chat', requireAuth, requireVerifiedPhone, chatPostLimiter, asy
     if (!tandemChatOpen(t.tandem)) return res.status(403).json({ error: 'This chat has closed. Tap "Meet again" to reopen it.' })
     let proposed_time = null
     if (req.body?.proposed_time) {
+      const blocked = await scheduleBlock(t, req.userId)
+      if (blocked) return res.status(403).json({ error: blocked })
       const when = new Date(req.body.proposed_time)
       if (isNaN(when) || when <= new Date()) return res.status(400).json({ error: 'Propose a time in the future' })
       proposed_time = when.toISOString()
     }
     const { data, error } = await supabase.from('chat_messages')
       .insert([{ thread_type: 'tandem', thread_id: t.tandem.id, user_id: req.userId, body, proposed_time }])
-      .select('id, body, created_at, proposed_time, user_id, users(first_name)').single()
+      .select('id, body, created_at, proposed_time, postponed_from, user_id, users(first_name)').single()
     if (error) return fail(res, 400, 'Could not send the message', error)
     res.status(201).json(toMessage(data))
     // At most one unread tandem-message notification per member.
@@ -298,6 +321,8 @@ router.post('/:id/agree', requireAuth, requireVerifiedPhone, async (req, res) =>
       .is('deleted_at', null).maybeSingle()
     if (!msg?.proposed_time) return res.status(400).json({ error: 'That is not a suggested time' })
     if (msg.user_id === req.userId) return res.status(400).json({ error: 'Your partner accepts your suggested time' })
+    const blocked = await scheduleBlock(t, req.userId)
+    if (blocked) return res.status(403).json({ error: blocked })
     if (new Date(msg.proposed_time) <= new Date()) return res.status(400).json({ error: 'That time has passed' })
     const update = { agreed_time: msg.proposed_time, chat_open_until: afterCallEnd(msg.proposed_time).toISOString() }
     const { error } = await supabase.from('tandems').update(update).eq('id', t.tandem.id)
@@ -319,6 +344,7 @@ router.post('/:id/again', requireAuth, requireVerifiedPhone, async (req, res) =>
     const t = await loadTandem(req.params.id, req.userId)
     if (!t) return res.status(403).json({ error: 'Not your tandem' })
     if (t.tandem.status !== 'accepted') return res.status(400).json({ error: 'This tandem has ended' })
+    if (await myPause(req.userId)) return res.status(403).json({ error: 'tandem.pausedError' })
     const now = new Date()
     const upcoming = t.tandem.agreed_time && new Date(t.tandem.agreed_time) > now
     const until = new Date(Math.max(agreeWindowEnd(now).getTime(), new Date(t.tandem.chat_open_until || 0).getTime()))
@@ -332,6 +358,44 @@ router.post('/:id/again', requireAuth, requireVerifiedPhone, async (req, res) =>
   } catch (e) {
     console.error('[TANDEM_AGAIN]', e.message)
     res.status(500).json({ error: 'Could not reopen the chat' })
+  }
+})
+
+// GET /api/tandems/history — my past and postponed tandem calls, for the
+// History page's Tandems tab.
+router.get('/history', requireAuth, async (req, res) => {
+  try {
+    res.json(await historyFor(req.userId))
+  } catch (e) {
+    console.error('[TANDEM_HISTORY]', e.message)
+    res.status(500).json({ error: 'Could not load your tandems' })
+  }
+})
+
+// POST /api/tandems/calls/:callId/answer {answer, rating?, comment?} — the
+// question after a call (utils/tandemOutcomes.js).
+router.post('/calls/:callId/answer', requireAuth, async (req, res) => {
+  try {
+    const { status, body } = await answerCall(parseInt(req.params.callId), req.userId, req.body || {})
+    res.status(status).json(body)
+  } catch (e) {
+    console.error('[TANDEM_ANSWER]', e.message)
+    res.status(500).json({ error: 'Could not save' })
+  }
+})
+
+// POST /api/tandems/:id/postpone {proposed_time, reason?} — move the
+// upcoming call. Free until 1 hour before; later it counts like a missed call.
+router.post('/:id/postpone', requireAuth, requireVerifiedPhone, async (req, res) => {
+  try {
+    const t = await loadTandem(req.params.id, req.userId)
+    if (!t) return res.status(403).json({ error: 'Not your tandem' })
+    if (t.tandem.status !== 'accepted') return res.status(400).json({ error: 'This tandem has ended' })
+    const { status, body } = await postponeCall(t.tandem, req.userId, req.body || {})
+    res.status(status).json(body)
+  } catch (e) {
+    console.error('[TANDEM_POSTPONE]', e.message)
+    res.status(500).json({ error: 'Could not postpone' })
   }
 })
 
