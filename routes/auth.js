@@ -115,6 +115,9 @@ router.post('/register', registerLimiter, async (req, res) => {
       .insert([{
         email, password_hash, first_name, last_name, nationality,
         phone_number, phone_verified: true, email_verified_at: new Date().toISOString(),
+        // New members start on the tandem list (owner, 2026-12-04); the
+        // welcome email says so and how to switch it off.
+        tandem_open: true,
         // Everything the form already asked for, finally kept.
         bio: bio || null,
         teach_language: String(teach_language).toUpperCase(),
@@ -312,6 +315,11 @@ router.post('/add-phone', requireAuth, otpCheckLimiter, async (req, res) => {
 
     // A survey finished before the phone was verified pays its banana too.
     const granted = await openBananaAccount(req.userId)
+    // First verification: start on the tandem list, like an email signup.
+    if (granted) {
+      const { error: tandemError } = await supabase.from('users').update({ tandem_open: true }).eq('id', req.userId)
+      if (tandemError) console.error('[ADD_PHONE] tandem_open', tandemError.message)
+    }
     const { referred_by, ...user } = updated
     // `granted` lets the page say "3 bananas added" only when they were.
     res.json({ user, granted })

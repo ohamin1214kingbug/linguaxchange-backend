@@ -46,7 +46,7 @@ test('verifies an unverified member and opens their banana account with 3', asyn
   const res = await dispatch({ method: 'POST', url: '/users/12/verify-by-hand', headers: {}, userId: 11 })
 
   expect(res.body).toEqual({ success: true, granted: 3 })
-  expect(users.update).toHaveBeenCalledWith({ phone_verified: true })
+  expect(users.update).toHaveBeenCalledWith({ phone_verified: true, tandem_open: true })
   expect(users.eq).toHaveBeenCalledWith('phone_verified', false)
   expect(insert.insert).toHaveBeenCalledWith([{ user_id: 12, balance: 3 }])
   expect(logAdminAction).toHaveBeenCalledWith(11, 'verify_by_hand', { targetType: 'user', targetId: 12, detail: { granted: 3 } })
