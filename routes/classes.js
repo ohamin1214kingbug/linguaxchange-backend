@@ -18,6 +18,8 @@ const { teachDemand } = require('../utils/teachNudge')
 const { logAdminAction } = require('../utils/adminLog')
 const { checkDelay } = require('../utils/classDelay')
 const { pushNotifications } = require('../utils/push')
+const { grantFirstClassBonus, openOffer } = require('../utils/firstClassBonus')
+const { teachLangs } = require('../utils/profileFields')
 
 const supabase = createClient(
   process.env.SUPABASE_URL,
@@ -79,9 +81,15 @@ router.get('/', publicGetLimiter, async (req, res) => {
 // teaches, and the classes in it coming up (utils/teachNudge.js).
 router.get('/teach-demand', requireAuth, async (req, res) => {
   try {
-    const { data: me } = await supabase.from('users').select('teach_language').eq('id', req.userId).single()
-    if (!me?.teach_language) return res.json({ language_code: null })
-    res.json({ language_code: me.teach_language, ...await teachDemand(me.teach_language, req.userId) })
+    const { data: me } = await supabase.from('users')
+      .select('teach_language, teach_languages, created_at, first_class_bonus_at').eq('id', req.userId).single()
+    const code = teachLangs(me || {})[0]
+    if (!code) return res.json({ language_code: null })
+    // The first-class bonus offer (utils/firstClassBonus.js), for the welcome
+    // screen and the dashboard countdown.
+    const { count } = await supabase.from('classes').select('id', { count: 'exact', head: true }).eq('teacher_id', req.userId)
+    const first_class_offer = openOffer({ createdAt: me.created_at, bonusAt: me.first_class_bonus_at, classCount: count || 0 })
+    res.json({ language_code: code, ...await teachDemand(code, req.userId), first_class_offer })
   } catch (e) {
     fail(res, 500, 'Could not load teaching demand', e)
   }
@@ -299,7 +307,13 @@ router.post('/', requireAuth, requireVerifiedPhone, async (req, res) => {
 
     // "Teach it again" reuses the PDF of the class it was copied from.
     const created = (copy_pdf_from && await copyLessonPdf(copy_pdf_from, cls, req.userId)) || cls
-    res.status(201).json({ ...created, sessionCount: sessionDates.length })
+    // +1 banana for a first class posted within 7 days of joining
+    // (utils/firstClassBonus.js); the page shows it on the success screen.
+    const first_class_bonus = await grantFirstClassBonus(req.userId, cls.id).catch(e => {
+      console.error('[FIRST_CLASS_BONUS]', e.message)
+      return 0
+    })
+    res.status(201).json({ ...created, sessionCount: sessionDates.length, first_class_bonus })
     // After the response: the teacher shouldn't wait on other members' email.
     notifyClassAlerts(cls)
     const { count } = await supabase.from('classes').select('id', { count: 'exact', head: true }).eq('teacher_id', req.userId)
