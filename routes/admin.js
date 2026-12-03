@@ -19,7 +19,7 @@ const { summarize } = require('../utils/survey')
 const { cancelTeacherClasses } = require('../utils/classCancellation')
 const { pushNotifications } = require('../utils/push')
 const { certificatePaths, CERTIFICATE_BUCKET } = require('../utils/certificateUpload')
-const { openBananaAccount, sendWelcomeEmail } = require('../utils/startMember')
+const { openBananaAccount, handVerifiedEmail } = require('../utils/startMember')
 const { notifyInviteJoined } = require('../utils/referrals')
 
 const supabase = createClient(
@@ -296,10 +296,13 @@ router.post('/users/:id/verify-by-hand', async (req, res) => {
     const granted = await openBananaAccount(user.id)
     await logAdminAction(req.userId, 'verify_by_hand', { targetType: 'user', targetId: Number(user.id), detail: { granted } })
     res.json({ success: true, granted })
-    if (granted) {
-      sendWelcomeEmail(user).catch(e => console.error('[VERIFY_BY_HAND] welcome', e.message))
-      if (user.referred_by) notifyInviteJoined(user.referred_by, user.first_name)
+    // "Your account is active", every time (owner, 2026-12-04): it says why
+    // there was no phone code. It replaces the plain welcome email here.
+    if (user.email && !user.email.endsWith('.invalid')) {
+      sendEmail({ to: user.email, ...handVerifiedEmail(user, granted) })
+        .catch(e => console.error('[VERIFY_BY_HAND] email', e.message))
     }
+    if (granted && user.referred_by) notifyInviteJoined(user.referred_by, user.first_name)
   } catch (e) {
     console.error(e)
     res.status(500).json({ error: 'Could not verify this member' })
