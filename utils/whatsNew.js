@@ -7,6 +7,12 @@ const { FRONTEND_URL } = require('./frontendUrl')
 
 const NEWS = [
   {
+    at: '2026-12-04T23:30:00Z',
+    title: 'Tell us when you are free',
+    text: 'Tick the times you could join a class, and teachers will post classes when you can come. They only see how many learners are free, never who.',
+    url: `${FRONTEND_URL}/dashboard`,
+  },
+  {
     at: '2026-12-03T19:00:00Z',
     title: 'Progress tab',
     text: 'Take the level check in any guide and your result is saved. Tick what you can already do, score the grammar practice, and ask for a class on anything you have not ticked yet. Dashboard → Progress.',

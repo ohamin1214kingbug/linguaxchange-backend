@@ -14,6 +14,7 @@ const { recordRun, REMINDER_JOB } = require('../utils/cronHeartbeat')
 const { takeBackCalledOff } = require('../utils/firstClassBonus')
 const { runWeeklyDigest } = require('../utils/weeklyDigest')
 const { runPhoneReminders } = require('../utils/phoneReminder')
+const { runMinTwo } = require('../utils/minTwo')
 const { sendTandemReminders, sendWaitingAlerts } = require('../utils/tandemCalls')
 const { askAfterCalls, autoResolve } = require('../utils/tandemOutcomes')
 
@@ -72,6 +73,8 @@ async function handleSendReminders(req, res) {
   const weeklyDigestSent = await runWeeklyDigest().catch(e => { console.error('[WEEKLY_DIGEST]', e.message); return null })
   // One "verify your phone" email to members stuck before the phone step (utils/phoneReminder.js).
   const phoneRemindersSent = await runPhoneReminders().catch(e => { console.error('[PHONE_REMINDER]', e.message); return null })
+  // Sessions with under 2 students a day before, for classes posted with that rule (utils/minTwo.js).
+  const calledOffForMin = await runMinTwo().catch(e => { console.error('[MIN_TWO]', e.message); return null })
 
   const { removed: chatMessagesRemoved } = await purgeChats().catch(e => {
     console.error('[CHAT_RETENTION]', e.message)
@@ -91,7 +94,7 @@ async function handleSendReminders(req, res) {
 
   res.json({
     ...summary, startingSoonNotified, liveNotified, endedNotified, tandemReminders, tandemWaiting, tandemAsked, tandemResolved, noShows, requestsRefunded,
-    feedbackReleased, assignmentsRefunded, attendancePaid, classesCompleted, firstClassBonusTakenBack, weeklyDigestSent, phoneRemindersSent, chatMessagesRemoved, adminDigest,
+    feedbackReleased, assignmentsRefunded, attendancePaid, classesCompleted, firstClassBonusTakenBack, weeklyDigestSent, phoneRemindersSent, calledOffForMin, chatMessagesRemoved, adminDigest,
   })
 }
 
