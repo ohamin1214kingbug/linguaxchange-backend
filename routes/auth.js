@@ -30,7 +30,7 @@ const RESET_TOKEN_TTL_MS = 60 * 60 * 1000
 const PHONE_VERIFIED_TOKEN_TTL = '15m'
 // Shared with the register form's pickers. 'Native' is offered there and is
 // not a CEFR level, so it is listed explicitly rather than derived.
-const { LANGUAGES, TEACH_PICK_LEVELS: TEACH_LEVELS } = require('../utils/profileFields')
+const { LANGUAGES, TEACH_PICK_LEVELS: TEACH_LEVELS, cleanLearnDetails } = require('../utils/profileFields')
 
 
 // POST /api/auth/send-email-code {email} — emails a 6-digit code and returns
@@ -58,7 +58,7 @@ router.post('/verify-email-code', emailCodeCheckLimiter, (req, res) => {
 router.post('/register', registerLimiter, async (req, res) => {
   const {
     email, password, first_name, last_name, nationality, phone_number, verified_token, invite_code,
-    bio, teach_language, teach_level, learn_languages, has_certificate, certificate_explanation,
+    bio, teach_language, teach_level, learn_languages, learn_details, has_certificate, certificate_explanation,
   } = req.body
 
   if (!email || !EMAIL_RE.test(email)) return res.status(400).json({ error: 'Please enter a valid email' })
@@ -107,6 +107,8 @@ router.post('/register', registerLimiter, async (req, res) => {
     }
 
     const password_hash = await bcrypt.hash(password, 10)
+    const cleanedLearn = learn_details ? cleanLearnDetails(learn_details, learn_languages) : null
+    const learnDetails = cleanedLearn?.ok && Object.keys(cleanedLearn.value).length ? cleanedLearn.value : null
     // A bad or unknown invite code is ignored, never a reason to refuse signup.
     const referred_by = await resolveReferrer(invite_code)
 
@@ -125,6 +127,9 @@ router.post('/register', registerLimiter, async (req, res) => {
         teach_languages: [String(teach_language).toUpperCase()],
         teach_levels: { [String(teach_language).toUpperCase()]: level },
         learn_languages: Array.isArray(learn_languages) ? learn_languages : [],
+        // The 3-screen form (owner, 2026-12-04) asks a level per language
+        // learnt. A bad value is dropped, never a reason to refuse signup.
+        ...(learnDetails ? { learn_details: learnDetails } : {}),
         has_certificate: typeof has_certificate === 'boolean' ? has_certificate : null,
         certificate_explanation: certificate_explanation || null,
         // Only sent when set, so a signup without an invite never depends on
