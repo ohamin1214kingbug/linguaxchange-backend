@@ -11,6 +11,7 @@ const { purgeChats } = require('../utils/chatRetention')
 const { runAdminDigest } = require('../utils/adminDigest')
 const { runHealthChecks } = require('../utils/healthChecks')
 const { recordRun, REMINDER_JOB } = require('../utils/cronHeartbeat')
+const { takeBackCalledOff } = require('../utils/firstClassBonus')
 const { sendTandemReminders, sendWaitingAlerts } = require('../utils/tandemCalls')
 
 // GET/POST /api/cron/send-class-reminders
@@ -57,6 +58,10 @@ async function handleSendReminders(req, res) {
 
   // Old chat messages go (utils/chatRetention.js). A failure here must not
   // cost the reminders above, so it is caught and logged.
+  // A first-class bonus comes back if that class was cancelled before it
+  // happened (utils/firstClassBonus.js).
+  const firstClassBonusTakenBack = await takeBackCalledOff().catch(e => { console.error('[FIRST_CLASS_BONUS]', e.message); return null })
+
   const { removed: chatMessagesRemoved } = await purgeChats().catch(e => {
     console.error('[CHAT_RETENTION]', e.message)
     return { removed: 0 }
@@ -75,7 +80,7 @@ async function handleSendReminders(req, res) {
 
   res.json({
     ...summary, startingSoonNotified, liveNotified, endedNotified, tandemReminders, tandemWaiting, noShows, requestsRefunded,
-    feedbackReleased, assignmentsRefunded, attendancePaid, classesCompleted, chatMessagesRemoved, adminDigest,
+    feedbackReleased, assignmentsRefunded, attendancePaid, classesCompleted, firstClassBonusTakenBack, chatMessagesRemoved, adminDigest,
   })
 }
 
