@@ -50,7 +50,8 @@ test('verifies an unverified member and opens their banana account with 3', asyn
   expect(users.eq).toHaveBeenCalledWith('phone_verified', false)
   expect(insert.insert).toHaveBeenCalledWith([{ user_id: 12, balance: 3 }])
   expect(logAdminAction).toHaveBeenCalledWith(11, 'verify_by_hand', { targetType: 'user', targetId: 12, detail: { granted: 3 } })
-  expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ to: 'ana@example.com' }))
+  expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ to: 'ana@example.com', subject: 'Your GongbuLeng account is active' }))
+  expect(sendEmail.mock.calls[0][0].text).toContain('activated your GongbuLeng account by hand')
 })
 
 test('refuses a member who is already verified', async () => {

@@ -42,4 +42,25 @@ async function openBananaAccount(userId) {
   return SIGNUP_CREDIT_GRANT + (survey === 'granted' ? 1 : 0)
 }
 
-module.exports = { SIGNUP_CREDIT_GRANT, sendWelcomeEmail, openBananaAccount }
+// Pure. The email after the admin's "Verify by hand" (owner-approved sample,
+// 2026-12-04): says why there was no phone code, and goes every time, even
+// when no bananas were added (the member already had a banana account).
+function handVerifiedEmail({ first_name }, granted) {
+  return {
+    subject: 'Your GongbuLeng account is active',
+    ...renderEmail({
+      heading: `Your account is active, ${first_name || 'there'}!`,
+      paragraphs: [
+        "We've activated your GongbuLeng account by hand, so you don't need a phone code.",
+        granted > 0
+          ? `You have ${granted} bananas to start. Joining a class costs 1, and you earn 1 for every student who comes to a class you teach.`
+          : 'Joining a class costs 1 banana, and you earn 1 for every student who comes to a class you teach.',
+      ],
+      box: [['✅', 'Join classes'], ['✅', 'Teach your own language'], ['✅', 'Find a tandem partner']],
+      button: { label: 'Browse classes', url: `${FRONTEND_URL}/classes` },
+      footnote: 'Questions? Write to gongbuleng.team@gmail.com',
+    }),
+  }
+}
+
+module.exports = { SIGNUP_CREDIT_GRANT, sendWelcomeEmail, openBananaAccount, handVerifiedEmail }
