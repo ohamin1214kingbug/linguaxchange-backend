@@ -8,6 +8,7 @@ const { buildJaasToken } = require('../utils/jaasToken')
 const { canJoinClassroom } = require('../utils/classroomAccess')
 const { TANDEM_CALL_MINUTES } = require('../utils/tandem')
 const { recordTandemJoin } = require('../utils/tandemCalls')
+const { grantFirstJoinBonus } = require('../utils/firstJoinBonus')
 
 const supabase = createClient(
   process.env.SUPABASE_URL,
@@ -60,6 +61,9 @@ router.post('/room', requireAuth, async (req, res) => {
 
     // Who actually came: the no-show rules (utils/noShow.js) read this.
     recordJoin(session.id, req.userId)
+    // A student opening the room counts as attending: their first class in
+    // their first week pays +1 banana (utils/firstJoinBonus.js).
+    if (!isTeacher) grantFirstJoinBonus(req.userId, session.session_date).catch(e => console.error('[FIRST_JOIN_BONUS]', e.message))
 
     const { data: user } = await supabase
       .from('users')

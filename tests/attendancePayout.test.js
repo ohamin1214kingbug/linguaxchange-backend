@@ -44,6 +44,9 @@ jest.mock('@supabase/supabase-js', () => ({
 jest.mock('../middleware/auth', () => ({ requireAuth: (req, res, next) => { req.userId = 9; next() } }))
 jest.mock('../utils/lowCreditNudge', () => ({ maybeSendLowCreditNudge: jest.fn(), resetLowCreditNotificationIfToppedUp: jest.fn() }))
 jest.mock('../utils/mailer', () => ({ sendEmail: jest.fn() }))
+// The first-join bonus is the student's own once-only reward with its own
+// claim (tests/participationPlans.test.js); these tests are about the payout.
+jest.mock('../utils/firstJoinBonus', () => ({ grantFirstJoinBonus: jest.fn(() => Promise.resolve(0)) }))
 
 const router = require('../routes/enrollments')
 

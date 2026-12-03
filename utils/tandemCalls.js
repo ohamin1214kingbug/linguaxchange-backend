@@ -13,6 +13,7 @@ const { formatSessionTime } = require('./classReminder')
 const { teachLangs } = require('./profileFields')
 const { LANGUAGE_NAMES } = require('./classAlerts')
 const { TANDEM_CALL_MINUTES } = require('./tandem')
+const { grantFirstJoinBonus } = require('./firstJoinBonus')
 
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY)
 
@@ -239,6 +240,13 @@ async function recordTandemJoin(tandem, userId, now = new Date()) {
     .eq('tandem_id', tandem.id).eq('starts_at', tandem.agreed_time).is(column, null)
   const { data: call } = await supabase.from('tandem_calls').select(CALL_FIELDS)
     .eq('tandem_id', tandem.id).eq('starts_at', tandem.agreed_time).maybeSingle()
+  // Both partners in the call: it counts as a first tandem for the
+  // first-join bonus (utils/firstJoinBonus.js).
+  if (call?.requester_joined_at && call?.partner_joined_at) {
+    for (const id of [tandem.requester_id, tandem.partner_id]) {
+      await grantFirstJoinBonus(id, call.starts_at, now).catch(e => console.error('[FIRST_JOIN_BONUS]', e.message))
+    }
+  }
   return call ? tellWaiting(call, tandem, now) : 0
 }
 
