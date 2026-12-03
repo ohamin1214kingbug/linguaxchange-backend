@@ -45,7 +45,24 @@ async function openBananaAccount(userId) {
 // Pure. The email after the admin's "Verify by hand" (owner-approved sample,
 // 2026-12-04): says why there was no phone code, and goes every time, even
 // when no bananas were added (the member already had a banana account).
-function handVerifiedEmail({ first_name }, granted) {
+// lang 'es' sends the Spanish version (owner, 2026-12-04): the admin picks
+// it, pre-selected for Spain and Latin America.
+function handVerifiedEmail({ first_name }, granted, lang = 'en') {
+  if (lang === 'es') return {
+    subject: 'Tu cuenta de GongbuLeng ya está activa',
+    ...renderEmail({
+      heading: `¡Tu cuenta ya está activa${first_name ? `, ${first_name}` : ''}!`,
+      paragraphs: [
+        'Hemos activado tu cuenta de GongbuLeng a mano, así que no necesitas el código del teléfono.',
+        granted > 0
+          ? `Tienes ${granted} plátanos para empezar. Unirte a una clase cuesta 1, y ganas 1 por cada estudiante que venga a una clase que tú enseñes.`
+          : 'Unirte a una clase cuesta 1 plátano, y ganas 1 por cada estudiante que venga a una clase que tú enseñes.',
+      ],
+      box: [['✅', 'Unirte a clases'], ['✅', 'Enseñar tu propio idioma'], ['✅', 'Buscar una pareja de tándem']],
+      button: { label: 'Ver clases', url: `${FRONTEND_URL}/classes` },
+      footnote: '¿Dudas? Escríbenos a gongbuleng.team@gmail.com',
+    }),
+  }
   return {
     subject: 'Your GongbuLeng account is active',
     ...renderEmail({

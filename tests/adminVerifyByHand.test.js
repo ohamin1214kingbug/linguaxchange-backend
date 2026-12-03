@@ -54,6 +54,17 @@ test('verifies an unverified member and opens their banana account with 3', asyn
   expect(sendEmail.mock.calls[0][0].text).toContain('activated your GongbuLeng account by hand')
 })
 
+test('the admin can send the account-active email in Spanish', async () => {
+  const users = chain({ data: { id: 12, email: 'ana@example.com', first_name: 'Ana', referred_by: null }, error: null })
+  mockFrom.mockReturnValueOnce(users).mockReturnValueOnce(chain({ data: { user_id: 12 }, error: null }))
+
+  const res = await dispatch({ method: 'POST', url: '/users/12/verify-by-hand', headers: {}, userId: 11, body: { lang: 'es' } })
+
+  expect(res.body).toEqual({ success: true, granted: 0 })
+  expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ subject: 'Tu cuenta de GongbuLeng ya está activa' }))
+  expect(sendEmail.mock.calls[0][0].text).toContain('a mano')
+})
+
 test('refuses a member who is already verified', async () => {
   mockFrom.mockReturnValueOnce(chain({ data: null, error: null }))
 

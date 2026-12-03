@@ -299,7 +299,7 @@ router.post('/users/:id/verify-by-hand', async (req, res) => {
     // "Your account is active", every time (owner, 2026-12-04): it says why
     // there was no phone code. It replaces the plain welcome email here.
     if (user.email && !user.email.endsWith('.invalid')) {
-      sendEmail({ to: user.email, ...handVerifiedEmail(user, granted) })
+      sendEmail({ to: user.email, ...handVerifiedEmail(user, granted, req.body?.lang === 'es' ? 'es' : 'en') })
         .catch(e => console.error('[VERIFY_BY_HAND] email', e.message))
     }
     if (granted && user.referred_by) notifyInviteJoined(user.referred_by, user.first_name)
