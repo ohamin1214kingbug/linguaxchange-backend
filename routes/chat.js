@@ -89,7 +89,7 @@ router.get('/mine', requireAuth, async (req, res) => {
     const since = new Date(now.getTime() - 28 * HOUR_MS).toISOString()
     const weekAhead = new Date(now.getTime() + 7 * 24 * HOUR_MS).toISOString()
     const SESSION = 'id, session_date, status, classes!inner(id, title, teacher_id, duration_minutes)'
-    const [booked, taught, offers, interest] = await Promise.all([
+    const [booked, taught, offers, interest, tandemRows] = await Promise.all([
       supabase.from('class_enrollments').select(`status, class_sessions!inner(${SESSION})`)
         .eq('user_id', uid).gte('class_sessions.session_date', since).limit(100),
       supabase.from('class_sessions').select(SESSION)
@@ -97,8 +97,11 @@ router.get('/mine', requireAuth, async (req, res) => {
         .gte('session_date', since).lte('session_date', weekAhead).limit(100),
       supabase.from('request_offers').select('request_id').eq('teacher_id', uid),
       supabase.from('class_request_interest').select('request_id').eq('user_id', uid),
+      // Tandem chats stay open while the two are partners (utils/tandem.js).
+      supabase.from('tandems').select('id, requester_id, partner_id, agreed_time')
+        .eq('status', 'accepted').or(`requester_id.eq.${uid},partner_id.eq.${uid}`).limit(100),
     ])
-    const failed = [booked, taught, offers, interest].find(r => r.error)
+    const failed = [booked, taught, offers, interest, tandemRows].find(r => r.error)
     if (failed) return fail(res, 400, 'Could not load your chats', failed.error)
 
     const joinedIds = [...new Set([...offers.data, ...interest.data].map(r => r.request_id))]
@@ -120,10 +123,19 @@ router.get('/mine', requireAuth, async (req, res) => {
       ? supabase.from('chat_messages').select('id, thread_type, thread_id, body, created_at, proposed_time, user_id, users(first_name)')
         .eq('thread_type', type).in('thread_id', ids).is('deleted_at', null).order('id', { ascending: false }).limit(300)
       : Promise.resolve({ data: [] })
-    const [sm, rm] = await Promise.all([newest('session', sessions.map(s => s.id)), newest('request', (requests || []).map(r => r.id))])
-    const messages = [...(sm.data || []), ...(rm.data || [])].sort((a, b) => b.id - a.id)
+    const otherOf = t => (t.requester_id === uid ? t.partner_id : t.requester_id)
+    const partnerIds = [...new Set(tandemRows.data.map(otherOf))]
+    const [sm, rm, tm, partners] = await Promise.all([
+      newest('session', sessions.map(s => s.id)),
+      newest('request', (requests || []).map(r => r.id)),
+      newest('tandem', tandemRows.data.map(t => t.id)),
+      partnerIds.length ? supabase.from('users').select('id, first_name').in('id', partnerIds) : Promise.resolve({ data: [] }),
+    ])
+    const names = new Map((partners.data || []).map(u => [u.id, u.first_name]))
+    const tandems = tandemRows.data.map(t => ({ id: t.id, agreed_time: t.agreed_time, partner_name: names.get(otherOf(t)) || '' }))
+    const messages = [...(sm.data || []), ...(rm.data || []), ...(tm.data || [])].sort((a, b) => b.id - a.id)
 
-    res.json({ chats: buildInbox({ userId: uid, sessions, requests: requests || [], messages, now }) })
+    res.json({ chats: buildInbox({ userId: uid, sessions, requests: requests || [], tandems, messages, now }) })
   } catch (e) {
     console.error('[CHAT_MINE]', e.message)
     res.status(500).json({ error: 'Could not load your chats' })

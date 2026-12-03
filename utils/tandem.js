@@ -66,10 +66,10 @@ function cleanHello(text) {
 
 module.exports = { tandemMatches, openPeople, tandemRole, cleanHello, HELLO_MAX }
 
-// ---- Temporary chats (owner rule, 2026-11-19), like class chats ----
-// A 1-to-1 chat opens for 2 days when a hello is accepted (or on "Meet
-// again") to agree a time; once a time is agreed it stays open until 1 day
-// after that call ends. A group chat is open to members until 1 day after
+// ---- Chats ----
+// A 1-to-1 chat is open for as long as the two are partners (owner,
+// 2026-12-04; it was temporary from 2026-11-19); "End tandem" closes it.
+// chat_open_until is still written but no longer read. A group chat is open to members until 1 day after
 // the group's call ends. Video rooms open 10 minutes before a call
 // (utils/classroomAccess.js, as for teachers).
 const HOUR_MS = 60 * 60 * 1000
@@ -82,8 +82,8 @@ const agreeWindowEnd = (now = new Date()) => new Date(now.getTime() + AGREE_WIND
 const callEnd = (start, minutes) => new Date(new Date(start).getTime() + minutes * 60 * 1000)
 const afterCallEnd = (start, minutes = TANDEM_CALL_MINUTES) => new Date(callEnd(start, minutes).getTime() + AFTER_CALL_MS)
 
-function tandemChatOpen(tandem, now = new Date()) {
-  return tandem?.status === 'accepted' && Boolean(tandem.chat_open_until) && now <= new Date(tandem.chat_open_until)
+function tandemChatOpen(tandem) {
+  return tandem?.status === 'accepted'
 }
 
 function groupChatOpen(group, now = new Date()) {
