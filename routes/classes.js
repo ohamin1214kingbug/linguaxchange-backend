@@ -19,6 +19,7 @@ const { logAdminAction } = require('../utils/adminLog')
 const { checkDelay } = require('../utils/classDelay')
 const { pushNotifications } = require('../utils/push')
 const { grantFirstClassBonus, openOffer } = require('../utils/firstClassBonus')
+const { openJoinOffer } = require('../utils/firstJoinBonus')
 const { teachLangs } = require('../utils/profileFields')
 
 const supabase = createClient(
@@ -92,6 +93,18 @@ router.get('/teach-demand', requireAuth, async (req, res) => {
     res.json({ language_code: code, ...await teachDemand(code, req.userId), first_class_offer })
   } catch (e) {
     fail(res, 500, 'Could not load teaching demand', e)
+  }
+})
+
+// GET /api/classes/join-offer — the first-join bonus offer (attend your
+// first class or tandem call in your first week, +1 banana;
+// utils/firstJoinBonus.js), for the welcome screen and the dashboard.
+router.get('/join-offer', requireAuth, async (req, res) => {
+  try {
+    const { data: me } = await supabase.from('users').select('created_at, first_join_bonus_at').eq('id', req.userId).single()
+    res.json({ first_join_offer: openJoinOffer({ createdAt: me?.created_at, bonusAt: me?.first_join_bonus_at }) })
+  } catch (e) {
+    fail(res, 500, 'Could not load the offer', e)
   }
 })
 

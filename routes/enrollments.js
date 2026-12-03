@@ -1,4 +1,5 @@
 const express = require('express')
+const { grantFirstJoinBonus } = require('../utils/firstJoinBonus')
 const router = express.Router()
 const { createClient } = require('@supabase/supabase-js')
 const { recordCreditTransaction } = require('../utils/creditLedger')
@@ -240,6 +241,11 @@ router.post('/:id/confirm', requireAuth, async (req, res) => {
 
     // An invited member's first class pays them and whoever invited them.
     await rewardReferral(user_id)
+    // Their first class within a week of joining: +1 banana (utils/firstJoinBonus.js).
+    const first_join_bonus = await grantFirstJoinBonus(user_id, existing.class_sessions?.session_date).catch(e => {
+      console.error('[FIRST_JOIN_BONUS]', e.message)
+      return 0
+    })
 
     const teacherId = existing.class_sessions?.classes?.teacher_id
 
@@ -259,7 +265,7 @@ router.post('/:id/confirm', requireAuth, async (req, res) => {
       }
     }
 
-    res.json({ success: true })
+    res.json({ success: true, ...(first_join_bonus ? { first_join_bonus } : {}) })
   } catch (e) {
     console.error(e)
     res.status(500).json({ error: 'Could not confirm attendance' })
