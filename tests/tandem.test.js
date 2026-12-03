@@ -67,12 +67,11 @@ describe('temporary chats', () => {
     expect(afterCallEnd('2026-11-20T19:00:00Z').toISOString()).toBe('2026-11-21T20:00:00.000Z')
   })
 
-  test('the 1-to-1 chat is open only while accepted and before chat_open_until', () => {
-    const until = '2026-11-21T12:00:00Z'
-    expect(tandemChatOpen({ status: 'accepted', chat_open_until: until }, NOW)).toBe(true)
-    expect(tandemChatOpen({ status: 'accepted', chat_open_until: until }, new Date('2026-11-21T12:00:01Z'))).toBe(false)
-    expect(tandemChatOpen({ status: 'ended', chat_open_until: until }, NOW)).toBe(false)
-    expect(tandemChatOpen({ status: 'accepted', chat_open_until: null }, NOW)).toBe(false)
+  test('the 1-to-1 chat is open for as long as they are partners', () => {
+    expect(tandemChatOpen({ status: 'accepted', chat_open_until: '2026-11-01T12:00:00Z' })).toBe(true)
+    expect(tandemChatOpen({ status: 'accepted', chat_open_until: null })).toBe(true)
+    expect(tandemChatOpen({ status: 'ended' })).toBe(false)
+    expect(tandemChatOpen({ status: 'pending' })).toBe(false)
   })
 
   test('a group chat closes 1 day after its call ends, or at once when cancelled', () => {

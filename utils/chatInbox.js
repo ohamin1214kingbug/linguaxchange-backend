@@ -14,9 +14,12 @@ function latestByThread(rows = []) {
 // sessions: [{ id, session_date, status, classes: { id, title, teacher_id, duration_minutes } }]
 // with `enrollmentStatus` set for sessions the member booked.
 // requests: open class requests the member is part of.
+// tandems: accepted tandems [{ id, agreed_time, partner_name }]; their chat
+// stays open while they are partners (utils/tandem.js).
 // Threads with messages come first, newest first; the rest by when they
-// happen (a class) or close (a request).
-function buildInbox({ userId, sessions = [], requests = [], messages = [], now = new Date() }) {
+// happen (a class or tandem call) or close (a request); a quiet tandem with
+// no call goes last.
+function buildInbox({ userId, sessions = [], requests = [], tandems = [], messages = [], now = new Date() }) {
   const latest = latestByThread(messages)
   const last = key => {
     const m = latest.get(key)
@@ -42,7 +45,12 @@ function buildInbox({ userId, sessions = [], requests = [], messages = [], now =
       closes_at: new Date(r.expires_at).toISOString(), is_requester: r.student_id === userId,
       last: last(`request:${r.id}`) })
   }
-  const when = i => i.type === 'session' ? i.session_date : i.closes_at
+  for (const t of tandems) {
+    const next = t.agreed_time && new Date(t.agreed_time) > now ? t.agreed_time : null
+    items.push({ type: 'tandem', id: t.id, title: t.partner_name || '', href: `/tandem/${t.id}`,
+      next_call: next, last: last(`tandem:${t.id}`) })
+  }
+  const when = i => i.type === 'session' ? i.session_date : i.type === 'tandem' ? (i.next_call || '9999-01-01') : i.closes_at
   return items.sort((a, b) =>
     a.last && b.last ? b.last.id - a.last.id
       : a.last ? -1 : b.last ? 1

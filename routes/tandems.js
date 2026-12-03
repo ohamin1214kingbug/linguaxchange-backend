@@ -2,8 +2,8 @@
 // members who teach each other's languages practise one-to-one, free, no
 // bananas. Only members who switched on tandem_open are listed, and only
 // they can see the list and say hello. A hello waits for Accept / Not now.
-// Once accepted the pair gets a temporary chat (utils/tandem.js: 2 days to
-// agree a time, then until 1 day after the call) and a video room that
+// Once accepted the pair gets a chat that stays open while they are
+// partners (utils/tandem.js) and a video room that
 // opens 10 minutes before the agreed call (routes/video.js, tandem_id).
 // Phone and email are never shown.
 const express = require('express')
@@ -281,7 +281,7 @@ router.post('/:id/chat', requireAuth, requireVerifiedPhone, chatPostLimiter, asy
   try {
     const t = await loadTandem(req.params.id, req.userId)
     if (!t) return res.status(403).json({ error: 'Not your tandem' })
-    if (!tandemChatOpen(t.tandem)) return res.status(403).json({ error: 'This chat has closed. Tap "Meet again" to reopen it.' })
+    if (!tandemChatOpen(t.tandem)) return res.status(403).json({ error: 'This tandem has ended' })
     let proposed_time = null
     if (req.body?.proposed_time) {
       const blocked = await scheduleBlock(t, req.userId)
@@ -309,8 +309,7 @@ router.post('/:id/chat', requireAuth, requireVerifiedPhone, chatPostLimiter, asy
 })
 
 // POST /api/tandems/:id/agree {message_id} — accept the other partner's
-// suggested time: that's the call. The chat then stays open until 1 day
-// after it ends, and the video room opens 10 minutes before it.
+// suggested time: that's the call. The video room opens 10 minutes before it.
 router.post('/:id/agree', requireAuth, requireVerifiedPhone, async (req, res) => {
   try {
     const t = await loadTandem(req.params.id, req.userId)
@@ -334,30 +333,6 @@ router.post('/:id/agree', requireAuth, requireVerifiedPhone, async (req, res) =>
   } catch (e) {
     console.error('[TANDEM_AGREE]', e.message)
     res.status(500).json({ error: 'Could not accept the time' })
-  }
-})
-
-// POST /api/tandems/:id/again — "Meet again": reopens the chat for 2 days
-// to agree the next call. A call still coming up is kept.
-router.post('/:id/again', requireAuth, requireVerifiedPhone, async (req, res) => {
-  try {
-    const t = await loadTandem(req.params.id, req.userId)
-    if (!t) return res.status(403).json({ error: 'Not your tandem' })
-    if (t.tandem.status !== 'accepted') return res.status(400).json({ error: 'This tandem has ended' })
-    if (await myPause(req.userId)) return res.status(403).json({ error: 'tandem.pausedError' })
-    const now = new Date()
-    const upcoming = t.tandem.agreed_time && new Date(t.tandem.agreed_time) > now
-    const until = new Date(Math.max(agreeWindowEnd(now).getTime(), new Date(t.tandem.chat_open_until || 0).getTime()))
-    const update = { chat_open_until: until.toISOString(), ...(upcoming ? {} : { agreed_time: null }) }
-    const { error } = await supabase.from('tandems').update(update).eq('id', t.tandem.id)
-    if (error) return fail(res, 400, 'Could not reopen the chat', error)
-    res.json(update)
-    const { data: me } = await supabase.from('users').select('first_name').eq('id', req.userId).single()
-    notify(t.otherId, 'tandem_time', `${me?.first_name || 'Your partner'} wants to meet again. The chat is open for 2 days.`)
-      .catch(e => console.error('[TANDEM_AGAIN]', e.message))
-  } catch (e) {
-    console.error('[TANDEM_AGAIN]', e.message)
-    res.status(500).json({ error: 'Could not reopen the chat' })
   }
 })
 

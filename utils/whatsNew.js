@@ -7,6 +7,12 @@ const { FRONTEND_URL } = require('./frontendUrl')
 
 const NEWS = [
   {
+    at: '2026-12-04T23:45:00Z',
+    title: 'Tandem chats stay open',
+    text: 'Your chat with a tandem partner no longer closes after the call. Keep talking as long as you are partners.',
+    url: `${FRONTEND_URL}/dashboard?tab=chats`,
+  },
+  {
     at: '2026-12-04T23:30:00Z',
     title: 'Tell us when you are free',
     text: 'Tick the times you could join a class, and teachers will post classes when you can come. They only see how many learners are free, never who.',
