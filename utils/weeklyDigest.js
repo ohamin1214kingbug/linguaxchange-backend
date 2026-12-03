@@ -2,7 +2,8 @@
 // 2026-12-03): on Mondays from 09:00 Madrid time, each member learning a
 // language gets one email with this week's classes in their languages
 // (with seats left), tandem partners looking, open class requests, and
-// their streak. Nothing to show = no email. Opt-out in Settings
+// their streak, plus "✨ New on GongbuLeng" lines (utils/whatsNew.js).
+// Nothing to show = no email. Opt-out in Settings
 // (notification_preferences.weekly_digest). English, like every email.
 const { createClient } = require('@supabase/supabase-js')
 const { sendEmail } = require('./mailer')
@@ -10,6 +11,7 @@ const { renderEmail } = require('./emailTemplate')
 const { FRONTEND_URL } = require('./frontendUrl')
 const { LANGUAGE_NAMES } = require('./classAlerts')
 const { teachLangs } = require('./profileFields')
+const { newsFor } = require('./whatsNew')
 
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY)
 
@@ -37,7 +39,8 @@ const when = (iso, tz) => new Intl.DateTimeFormat('en-GB', {
 // sessions: [{ session_date, taken, cls: { language_code, level, title, max_students, teacher_id, teacher_name } }]
 // lookers: tandem-open members [{ id, teach_language, teach_languages }]
 // requests: open class requests [{ student_id, language_code }]
-function digestFor(user, { sessions = [], lookers = [], requests = [] }) {
+// news: whatsNew entries this member hasn't had [{ title, text, url }]
+function digestFor(user, { sessions = [], lookers = [], requests = [], news = [] }) {
   const learn = (user.learn_languages || []).filter(Boolean)
   if (!learn.length) return null
   const classes = sessions
@@ -47,10 +50,11 @@ function digestFor(user, { sessions = [], lookers = [], requests = [] }) {
   const others = lookers.filter(p => p.id !== user.id && teachLangs(p).some(l => learn.includes(l)))
   const tandemLangs = learn.filter(l => others.some(p => teachLangs(p).includes(l)))
   const asked = requests.filter(r => r.student_id !== user.id && learn.includes(r.language_code))
-  if (!classes.length && !others.length && !asked.length) return null
+  if (!classes.length && !others.length && !asked.length && !news.length) return null
 
   const langs = joinNames(learn.map(name))
   const paragraphs = [`Hi ${user.first_name || 'there'}, here's what's on this week in ${langs}.`]
+  for (const n of news) paragraphs.push(`✨ New on GongbuLeng: ${n.title}. ${n.text}`)
   if (others.length) paragraphs.push(`🤝 ${others.length} ${others.length === 1 ? 'member who speaks' : 'members who speak'} ${joinNames(tandemLangs.map(name))} ${others.length === 1 ? 'is' : 'are'} looking for a tandem partner.`)
   if (asked.length) {
     const askedLangs = [...new Set(asked.map(r => name(r.language_code)))]
@@ -70,7 +74,9 @@ function digestFor(user, { sessions = [], lookers = [], requests = [] }) {
       heading: 'Your week on GongbuLeng',
       paragraphs,
       box,
-      button: classes.length ? { label: "See this week's classes", url: `${FRONTEND_URL}/classes` } : { label: 'Find a tandem partner', url: `${FRONTEND_URL}/tandem` },
+      button: classes.length ? { label: "See this week's classes", url: `${FRONTEND_URL}/classes` }
+        : others.length || !news.length ? { label: 'Find a tandem partner', url: `${FRONTEND_URL}/tandem` }
+          : { label: 'Take a look', url: news[0].url },
       footnote: `You get this every Monday because you're learning ${langs}. Turn it off in Settings.`,
     }),
   }
@@ -110,7 +116,7 @@ async function runWeeklyDigest(now = new Date()) {
   if (!isDigestTime(now)) return 0
   const since = new Date(now.getTime() - 6 * DAY).toISOString()
   const { data: users, error } = await supabase.from('users')
-    .select('id, email, first_name, timezone, learn_languages, current_streak, notification_preferences')
+    .select('id, email, first_name, timezone, learn_languages, current_streak, notification_preferences, weekly_digest_sent_at')
     .is('deleted_at', null).not('learn_languages', 'is', null)
     .or(`weekly_digest_sent_at.is.null,weekly_digest_sent_at.lt.${since}`)
     .limit(BATCH * 3)
@@ -124,7 +130,7 @@ async function runWeeklyDigest(now = new Date()) {
     const { data: claimed } = await supabase.from('users').update({ weekly_digest_sent_at: now.toISOString() })
       .eq('id', user.id).or(`weekly_digest_sent_at.is.null,weekly_digest_sent_at.lt.${since}`).select('id')
     if (!claimed?.length) continue
-    const email = digestFor(user, week)
+    const email = digestFor(user, { ...week, news: newsFor(user.weekly_digest_sent_at, now) })
     if (!email) continue
     await sendEmail({ to: user.email, ...email }).then(() => sent++).catch(e => console.error('[WEEKLY_DIGEST] email', e.message))
   }
