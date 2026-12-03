@@ -13,7 +13,8 @@ const { publicGetLimiter } = require('../middleware/rateLimit')
 const { isValidClassSize, CLASS_SIZE_ERROR } = require('../utils/classSize')
 const { decodePdf } = require('../utils/pdfUpload')
 const { fail } = require('../utils/failure')
-const { notifyClassAlerts } = require('../utils/classAlerts')
+const { notifyClassAlerts, LANGUAGE_NAMES } = require('../utils/classAlerts')
+const { countFor } = require('../utils/freeTimes')
 const { teachDemand } = require('../utils/teachNudge')
 const { logAdminAction } = require('../utils/adminLog')
 const { checkDelay } = require('../utils/classDelay')
@@ -124,6 +125,24 @@ async function addTaken(list) {
 // GET /api/classes/:id — one class, for its own detail page. Public, and
 // deliberately carries no student identities; the roster is a separate
 // authenticated route below.
+// GET /api/classes/free-times?language=KO&tz=Europe/Madrid — for the
+// create-class page: how many members learning that language are free in
+// each part of the week, in the teacher's time zone (utils/freeTimes.js).
+// Counts only, never names.
+router.get('/free-times', requireAuth, async (req, res) => {
+  try {
+    const code = String(req.query.language || '').toUpperCase()
+    if (!LANGUAGE_NAMES[code]) return res.status(400).json({ error: 'Unknown language' })
+    const { data: learners, error } = await supabase.from('users').select('free_times, timezone')
+      .contains('learn_languages', [code]).is('deleted_at', null).neq('id', req.userId)
+    if (error) return fail(res, 500, 'Could not load free times', error)
+    const told = (learners || []).filter(l => l.free_times?.length)
+    res.json({ learners: (learners || []).length, total: told.length, counts: countFor(told, String(req.query.tz || 'Europe/Madrid')) })
+  } catch (e) {
+    fail(res, 500, 'Could not load free times', e)
+  }
+})
+
 router.get('/:id', publicGetLimiter, async (req, res) => {
   try {
     const { data, error } = await supabase
@@ -277,7 +296,9 @@ router.post('/', requireAuth, requireVerifiedPhone, async (req, res) => {
         // No approval step (owner decision, 2026-11-19): a verified phone is
         // required to post (requireVerifiedPhone), and the admin is told
         // about every new teacher's first class and can hide it.
-        status: 'approved'
+        status: 'approved',
+        // "Call it off if fewer than 2 students" (utils/minTwo.js).
+        min_two: req.body.min_two === true,
       }])
       .select()
       .single()

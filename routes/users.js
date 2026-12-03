@@ -3,6 +3,7 @@ const { loadStreak } = require('../utils/streak')
 const { rollLucky, CLAIM_HOURS } = require('../utils/luckyTip')
 const { grantBonus } = require('../utils/referrals')
 const { cleanInterests } = require('../utils/interests')
+const { cleanFreeTimes } = require('../utils/freeTimes')
 const router = express.Router()
 const { createClient } = require('@supabase/supabase-js')
 const { requireAuth } = require('../middleware/auth')
@@ -22,7 +23,7 @@ const { decodeCertificate, cleanFileName, certificatePaths, CERTIFICATE_BUCKET }
 // owner-only responses add it. notification_preferences and the teaching
 // defaults are owner-only too — no one else needs to see your settings.
 const PUBLIC_FIELDS = 'id, first_name, last_name, nationality, bio, photo_url, teach_language, teach_level, teach_languages, teach_levels, learn_languages, has_certificate, certificate_explanation, certificate_uploaded_at, profile_color, is_approved, current_streak, longest_streak, timezone, timezone_source, time_format, university_domain, university_verified_at, interests'
-const USER_FIELDS = 'id, email, phone_verified, first_name, last_name, nationality, bio, photo_url, teach_language, teach_level, teach_languages, teach_levels, learn_languages, has_certificate, certificate_explanation, certificate_name, certificate_uploaded_at, learn_details, profile_color, is_approved, current_streak, longest_streak, timezone, timezone_source, time_format, notification_preferences, default_class_duration_minutes, default_max_students, university_domain, university_verified_at, tandem_open, interests'
+const USER_FIELDS = 'id, email, phone_verified, first_name, last_name, nationality, bio, photo_url, teach_language, teach_level, teach_languages, teach_levels, learn_languages, has_certificate, certificate_explanation, certificate_name, certificate_uploaded_at, learn_details, profile_color, is_approved, current_streak, longest_streak, timezone, timezone_source, time_format, notification_preferences, default_class_duration_minutes, default_max_students, university_domain, university_verified_at, tandem_open, interests, free_times'
 
 const supabase = createClient(
   process.env.SUPABASE_URL,
@@ -98,6 +99,17 @@ router.get('/search', requireAuth, publicGetLimiter, async (req, res) => {
 // The profile page used to load the public /:id view, which lacks them, so
 // saved learning levels looked empty after a reload and saving again would
 // have erased them. Declared above /:id, which would otherwise take "me".
+// PUT /api/users/me/free-times {free_times: ['1-evening', ...]} — when the
+// member is usually free (utils/freeTimes.js). Owner-only; teachers only
+// ever see counts.
+router.put('/me/free-times', requireAuth, async (req, res) => {
+  const free_times = cleanFreeTimes(req.body?.free_times)
+  if (!free_times) return res.status(400).json({ error: 'Not a valid list of times' })
+  const { error } = await supabase.from('users').update({ free_times }).eq('id', req.userId)
+  if (error) return fail(res, 400, 'Could not save', error)
+  res.json({ free_times })
+})
+
 router.get('/me', requireAuth, async (req, res) => {
   try {
     const { data, error } = await supabase.from('users').select(USER_FIELDS).eq('id', req.userId).single()

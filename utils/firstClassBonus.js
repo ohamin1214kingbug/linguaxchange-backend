@@ -30,7 +30,9 @@ function openOffer({ createdAt, bonusAt, classCount }, now = new Date()) {
 // Pure. The bonus class was called off before it ever happened: the class
 // is cancelled, or every session is, and no session took place.
 function calledOff(cls, sessions = [], now = new Date()) {
-  const held = sessions.some(s => s.status !== 'cancelled' && new Date(s.session_date) <= now)
+  // A session called off for having under 2 students (utils/minTwo.js) is
+  // not the teacher's doing, so it keeps the bonus like a held one.
+  const held = sessions.some(s => s.called_off_for_min || (s.status !== 'cancelled' && new Date(s.session_date) <= now))
   if (held) return false
   return cls?.status === 'cancelled' || (sessions.length > 0 && sessions.every(s => s.status === 'cancelled'))
 }
@@ -71,7 +73,7 @@ async function takeBackCalledOff(now = new Date()) {
     .not('first_class_bonus_class_id', 'is', null).is('first_class_bonus_revoked_at', null)
   if (error) { console.error('[FIRST_CLASS_BONUS] read', error.message); return 0 }
   if (!members?.length) return 0
-  const { data: classes } = await supabase.from('classes').select('id, status, class_sessions(session_date, status)')
+  const { data: classes } = await supabase.from('classes').select('id, status, class_sessions(session_date, status, called_off_for_min)')
     .in('id', members.map(m => m.first_class_bonus_class_id))
   const byId = Object.fromEntries((classes || []).map(c => [c.id, c]))
   let taken = 0
