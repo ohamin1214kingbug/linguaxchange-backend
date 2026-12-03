@@ -13,6 +13,7 @@ const { runHealthChecks } = require('../utils/healthChecks')
 const { recordRun, REMINDER_JOB } = require('../utils/cronHeartbeat')
 const { takeBackCalledOff } = require('../utils/firstClassBonus')
 const { runWeeklyDigest } = require('../utils/weeklyDigest')
+const { runPhoneReminders } = require('../utils/phoneReminder')
 const { sendTandemReminders, sendWaitingAlerts } = require('../utils/tandemCalls')
 const { askAfterCalls, autoResolve } = require('../utils/tandemOutcomes')
 
@@ -69,6 +70,8 @@ async function handleSendReminders(req, res) {
   const firstClassBonusTakenBack = await takeBackCalledOff().catch(e => { console.error('[FIRST_CLASS_BONUS]', e.message); return null })
   // Mondays from 09:00 Madrid: "Your week on GongbuLeng" (utils/weeklyDigest.js).
   const weeklyDigestSent = await runWeeklyDigest().catch(e => { console.error('[WEEKLY_DIGEST]', e.message); return null })
+  // One "verify your phone" email to members stuck before the phone step (utils/phoneReminder.js).
+  const phoneRemindersSent = await runPhoneReminders().catch(e => { console.error('[PHONE_REMINDER]', e.message); return null })
 
   const { removed: chatMessagesRemoved } = await purgeChats().catch(e => {
     console.error('[CHAT_RETENTION]', e.message)
@@ -88,7 +91,7 @@ async function handleSendReminders(req, res) {
 
   res.json({
     ...summary, startingSoonNotified, liveNotified, endedNotified, tandemReminders, tandemWaiting, tandemAsked, tandemResolved, noShows, requestsRefunded,
-    feedbackReleased, assignmentsRefunded, attendancePaid, classesCompleted, firstClassBonusTakenBack, weeklyDigestSent, chatMessagesRemoved, adminDigest,
+    feedbackReleased, assignmentsRefunded, attendancePaid, classesCompleted, firstClassBonusTakenBack, weeklyDigestSent, phoneRemindersSent, chatMessagesRemoved, adminDigest,
   })
 }
 
