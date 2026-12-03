@@ -45,3 +45,16 @@ test('no email when there is nothing to show, or nothing they learn', () => {
   expect(digestFor(ana, { sessions: [cls({ language_code: 'DE' })], lookers: [], requests: [] })).toBeNull()
   expect(digestFor({ ...ana, learn_languages: [] }, { sessions: [cls()] })).toBeNull()
 })
+
+test('new things go out once each, in the next Monday email, even in a week with nothing else', () => {
+  const { newsFor } = require('../utils/whatsNew')
+  const list = [{ at: '2026-12-03T19:00:00Z', title: 'Progress tab', text: 'Track it.', url: 'https://x/p' }, { at: '2026-11-01T10:00:00Z', title: 'Old', text: '', url: '' }]
+  const mon = new Date('2026-12-07T08:00:00Z')
+  expect(newsFor('2026-11-30T08:00:00Z', mon, list).map(n => n.title)).toEqual(['Progress tab'])
+  expect(newsFor(null, mon, list).map(n => n.title)).toEqual(['Progress tab']) // never emailed: last 14 days only
+  expect(newsFor('2026-12-07T08:00:00Z', new Date('2026-12-14T08:00:00Z'), list)).toEqual([]) // already told
+  expect(newsFor('2026-11-30T08:00:00Z', new Date('2026-12-02T08:00:00Z'), list)).toEqual([]) // not live yet
+  const email = digestFor(ana, { sessions: [], lookers: [], requests: [], news: [list[0]] })
+  expect(email.text).toContain('✨ New on GongbuLeng: Progress tab. Track it.')
+  expect(email.text).toContain('Take a look: https://x/p')
+})
