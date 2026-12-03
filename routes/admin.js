@@ -286,7 +286,7 @@ router.post('/users/:id/credit', async (req, res) => {
 router.post('/users/:id/verify-by-hand', async (req, res) => {
   try {
     const { data: user, error } = await supabase.from('users')
-      .update({ phone_verified: true })
+      .update({ phone_verified: true, tandem_open: true })
       .eq('id', req.params.id).eq('phone_verified', false).is('deleted_at', null)
       .select('id, email, first_name, referred_by')
       .maybeSingle()
